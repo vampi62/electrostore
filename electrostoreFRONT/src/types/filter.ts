@@ -10,13 +10,11 @@ export interface FilterOption {
 	id: string | number;
 	value: string;
 }
-
 export interface StoreRessource {
 	store: StateTree;
 	valueKey: string;
 	sourceKey: string;
 }
-
 // a filter is sent to the api as it is, so it extends RSQLFilter (key, compareMethod, value)
 export interface FilterLabel extends RSQLFilter {
 	// translation key for the label

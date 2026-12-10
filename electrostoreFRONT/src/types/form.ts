@@ -22,7 +22,7 @@ export interface FormLabel {
 	// translation key for the label
 	label: string;
 	text?: string;
-	// input type, e.g. 'text', 'number', 'select', 'checkbox', 'password', 'textarea', 'computed', 'custom'
+	// input type, e.g. 'text', 'number', 'select', 'checkbox', 'password', 'textarea', 'computed', 'custom', 'fetch-select', 'fetch-input' (recherche + valeur libre)
 	type?: string;
 	// JavaScript expressions evaluated to enable / show the field
 	enableCondition?: string;
@@ -42,6 +42,8 @@ export interface FormLabel {
 	fetchStoreKey?: string;
 	fetchValueKey?: string;
 	fetchFunction?: FetchFunction;
+
+	onUpdateFunction?: (payload: unknown) => void;
 
 	columns?: FormTableauColumn[];
 	requiredFields?: number;
