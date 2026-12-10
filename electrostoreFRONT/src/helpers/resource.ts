@@ -2,7 +2,7 @@ import { buildFormData, fetchWrapper, buildQuery, buildRSQLFilter } from "@/help
 import { API_URL } from "@/helpers/appConfig";
 
 import type { RSQLFilter, RSQLSort } from "@/types/rsql";
-import type { Body, EntityTypes, IdKey, KeyParts, ResourceOptions, ResourceRoute, Ready } from "@/types/resource";
+import type { Body, EntityTypes, IdKey, KeyParts, ResourceOptions, ResourceRoute, Ready, IdChange } from "@/types/resource";
 import type { StoreGeneric } from "pinia";
 import type { FetchPage, PaginatedResponseDto, ReadBulkDto } from "@/types/fetch";
 
@@ -439,17 +439,18 @@ export function createResource<T extends EntityTypes>({ compositeKey, generatedF
 				}
 			}
 		},
-		async pushChange(this: StoreGeneric, scope: Parts) {
+		async pushChange(this: StoreGeneric, scope: Parts): Promise<IdChange[]> {
 			if (!readyKey) {
-				return;
+				return [];
 			}
 			const readyEntries = pick(this[readyKey] as Record<string, Ready<{ create: T["create"], update: T["update"] }>>, scope);
 			if (!isSaved(scope as Record<string, string | number>)) {
-				return;
+				return [];
 			}
 			// Skip the ones already pushed, and the ones whose key still holds a temporary id: they stay in ready for a later push
 			const pendingEntries = Object.entries(readyEntries).filter(([stateId, entry]) => !entry.pushChange && isKeySaved(toParts(stateId), entry.status));
 			let pendingChanges = Promise.resolve();
+			const idChanges: IdChange[] = [];
 			for (const [stateId, entry] of pendingEntries) {
 				const { status, isFormData, ...data } = entry;
 				const key = toParts(stateId) as Parts;
@@ -457,7 +458,11 @@ export function createResource<T extends EntityTypes>({ compositeKey, generatedF
 					if (status === "created") {
 						// the scope is carried by the url
 						const payload = data as Body<T, "create">;
-						await resource.create.call(this, scope, payload, isFormData);
+						const newId = await resource.create.call(this, scope, payload, isFormData);
+						idChanges.push({
+							oldId: key as Record<string, string>,
+							newId: newId,
+						});
 					} else if (status === "modified") {
 						const payload = data as Body<T, "update">;
 						await resource.update.call(this, key, payload, isFormData);
@@ -468,6 +473,7 @@ export function createResource<T extends EntityTypes>({ compositeKey, generatedF
 				});
 			}
 			await pendingChanges;
+			return idChanges;
 		},
 	};
 

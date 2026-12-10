@@ -71,3 +71,5 @@ export type Edition<T extends Pick<EntityTypes, "create" | "update">> = {
 
 // The generated multipart dtos type the files as string (binary), the fields K hold a File.
 export type WithFile<T, K extends keyof T> = { [P in keyof T]: P extends K ? Exclude<T[P], string> | File : T[P] };
+
+export type IdChange = { oldId: Record<string, string>, newId: string };

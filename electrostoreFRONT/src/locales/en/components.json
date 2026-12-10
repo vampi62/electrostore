@@ -1,4 +1,7 @@
 {
+	"VFormNoResultsSaved": "No results, the entered value will be saved",
+	"VFormNoResults": "No results",
+
 	"VModalCommentPlaceholder": "Add a comment",
 	"VModalCommentAdd": "Add",
 	"VModalCommentSave": "Save",

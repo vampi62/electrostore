@@ -26,7 +26,7 @@
 								:input-id="getInputId(field)"
 								:disabled="isFieldDisabled(field)"
 								:error="errors[field.key]"
-								:model-value="formData[field.key]"
+								:model-value="getFieldValue(field)"
 								@update:model-value="updateField(field.key, $event)"
 							>
 								<slot v-if="field.type === 'custom'" :name="field.key"></slot>
@@ -66,6 +66,7 @@ import FormFieldMultiCheckbox from "@/components/form/FormFieldMultiCheckbox.vue
 import FormFieldTable from "@/components/form/FormFieldTable.vue";
 import FormFieldSelect from "@/components/form/FormFieldSelect.vue";
 import FormFieldFetchSelect from "@/components/form/FormFieldFetchSelect.vue";
+import FormFieldFetchInput from "@/components/form/FormFieldFetchInput.vue";
 import FormFieldTextarea from "@/components/form/FormFieldTextarea.vue";
 import FormFieldCustom from "@/components/form/FormFieldCustom.vue";
 import FormFieldPassword from "@/components/form/FormFieldPassword.vue";
@@ -77,6 +78,7 @@ const fieldComponents: Record<string, Component | undefined> = {
 	"table": FormFieldTable,
 	"select": FormFieldSelect,
 	"fetch-select": FormFieldFetchSelect,
+	"fetch-input": FormFieldFetchInput,
 	"textarea": FormFieldTextarea,
 	"custom": FormFieldCustom,
 	"password": FormFieldPassword,
@@ -157,7 +159,7 @@ export default defineComponent({
 		},
 		evaluateCondition(condition: string): boolean {
 			try {
-				return new Function("session", "edition", "form", "func", `return ${condition}`)(this.storeUser, this.formData, this.labels, this.storeFunction);
+				return new Function("session", "edition", "form", "func", `return ${condition}`)(this.storeUser, this.formData, Object.fromEntries(this.labels.map((f) => [f.key, f.value])), this.storeFunction);
 			} catch (error) {
 				console.error("Erreur lors de l'évaluation de la condition :", error);
 				return false;
@@ -177,8 +179,25 @@ export default defineComponent({
 		getFieldComponent(field: FormLabel): Component {
 			return fieldComponents[field.type ?? ""] ?? FormFieldInput;
 		},
-		updateField(key: string, value: unknown) {
-			this.formData[key] = value;
+		// a local field (key starting with "_") is not part of the edition, its value is the one of the label
+		getFieldValue(field: FormLabel): unknown {
+			return String(field.key).startsWith("_") ? field.value : this.formData[field.key];
+		},
+		updateField(key: string, payload: unknown) {
+			const isLocalValue = String(key).startsWith("_");
+			//search the label and exec onUpdateFunction if it exists
+			const label = this.labels.find((f) => f.key === key);
+			// a fetch-input also emits the picked element as an object, which is only meant for onUpdateFunction, the edition keeps the text
+			const isPickedElement = label?.type === "fetch-input" && typeof payload === "object" && payload !== null;
+			if (!isLocalValue && !isPickedElement) {
+				this.formData[key] = payload;
+			}
+			if (isLocalValue && label && (payload === null || typeof payload === "string" || typeof payload === "number" || typeof payload === "boolean")) {
+				label.value = payload;
+			}
+			if (label?.onUpdateFunction) {
+				label.onUpdateFunction(payload);
+			}
 		},
 	},
 });

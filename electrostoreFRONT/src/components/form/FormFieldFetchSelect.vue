@@ -37,7 +37,7 @@
 				{{ label }}
 			</div>
 			<div v-if="options.length === 0" class="px-3 py-2 text-sm text-gray-400 italic">
-				Aucun résultat
+				{{ $t('components.VFormNoResults') }}
 			</div>
 		</div>
 	</Teleport>
