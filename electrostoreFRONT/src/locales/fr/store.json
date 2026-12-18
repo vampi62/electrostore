@@ -12,6 +12,7 @@
 	"NameRequired": "Le nom est requis",
 	"MQTTNameMaxLength": "Le nom MQTT doit contenir au maximum {count} caractères",
 	"MQTTNameRequired": "Le nom MQTT est requis",
+	"MQTTNameFormat": "Le nom MQTT doit commencer par une lettre ou un chiffre et ne contenir que des lettres, chiffres, '.', '_' et '-'",
 	"XLengthMin": "La longueur X doit être supérieure à 0",
 	"XLengthType": "La longueur X doit être un nombre",
 	"XLengthRequired": "La longueur X est requise",

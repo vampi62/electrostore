@@ -107,6 +107,7 @@ async function downloadAllAsZip() {
         zip.folder('config/mosquitto');
         zip.file('config/mosquitto/mosquitto.conf', document.getElementById('mosquittoConfigFile').textContent);
         zip.file('config/mosquitto/mosquitto.passwd', document.getElementById('mosquittoPasswdFile').textContent);
+        zip.file('config/mosquitto/mosquitto.acl', document.getElementById('mosquittoAclFile').textContent);
     }
     
     // Add README

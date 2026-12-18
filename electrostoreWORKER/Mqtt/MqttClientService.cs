@@ -43,6 +43,11 @@ public class MqttClientService : BackgroundService
         if (!string.IsNullOrWhiteSpace(username))
             optionsBuilder = optionsBuilder.WithCredentials(username, password);
 
+        // Optional: TLS is only needed when the broker is reached through an untrusted network
+        // (e.g. behind a Traefik TCP/TLS router). The server certificate is validated against the system store.
+        if (_configuration.GetValue<bool>("Mqtt:Tls"))
+            optionsBuilder = optionsBuilder.WithTlsOptions(o => o.UseTls());
+
         var options = optionsBuilder.Build();
 
         while (!stoppingToken.IsCancellationRequested)

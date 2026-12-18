@@ -1,17 +1,21 @@
 #include "MQTTManager.h"
 #include "StorageManager.h"
 #include "Logger.h"
+#include "MQTTTrustAnchor.h"
+#include <time.h>
+#include <lwip/apps/sntp.h>
 
 MQTTManager* MQTTManager::_instance = nullptr;
 
 MQTTManager::MQTTManager(WiFiManager* wm) : wifiManager(wm)
-, mqttClient(wifiClient), mqttPort(1883), _lastReconnectAttempt(0) {}
+, mqttClient(wifiClient), mqttPort(MQTT_DEFAULT_PORT), mqttTls(false), _lastReconnectAttempt(0) {}
 
 bool MQTTManager::begin() {
     _instance = this;
     // Attempt to load credentials
     if (loadCredentials()) {
         Logger::info("MQTT credentials found, attempting to connect...");
+        applyTransport();
         mqttClient.setServer(mqttServer.c_str(), mqttPort);
         mqttClient.setCallback(staticCallback);
         if (wifiManager->isConnected() && wifiManager->getCurrentMode() == WIFI_CONN_CLIENT) {
@@ -23,10 +27,90 @@ bool MQTTManager::begin() {
     return false;
 }
 
+bool MQTTManager::isTimeSynced() const {
+    return time(nullptr) > (time_t)MQTT_MIN_VALID_EPOCH;
+}
+
+void MQTTManager::prepareTimeSource() {
+    loadCredentials();
+    // Accept the NTP server offered by DHCP (option 42) unless the user configured one.
+    sntp_servermode_dhcp(mqttNtp.isEmpty() ? 1 : 0);
+}
+
+void MQTTManager::startTimeSync() {
+    // A server set by DHCP has an address but no name (ours are set by name).
+    const ip_addr_t* dhcpAddress = sntp_getserver(0);
+    if (sntp_getservername(0) == nullptr && dhcpAddress != nullptr && !ip_addr_isany(dhcpAddress)) {
+        dhcpNtpServer = ipaddr_ntoa(dhcpAddress);
+    }
+
+    // Stop SNTP and empty its server list before replacing the string it points to.
+    sntp_stop();
+    for (uint8_t i = 0; i < SNTP_MAX_SERVERS; i++) {
+        sntp_setserver(i, nullptr);
+    }
+
+    const bool useDhcp = mqttNtp.isEmpty() && !dhcpNtpServer.isEmpty();
+    // A DHCP lease renewal must not replace a configured or default server.
+    sntp_servermode_dhcp(useDhcp ? 1 : 0);
+
+    if (!mqttNtp.isEmpty()) {
+        // Explicit choice of the user: no public fallback.
+        activeNtpServer = mqttNtp;
+        configTime(0, 0, activeNtpServer.c_str());
+        Logger::info("NTP server (settings): " + activeNtpServer);
+    } else if (useDhcp) {
+        activeNtpServer = dhcpNtpServer;
+        configTime(0, 0, activeNtpServer.c_str(), MQTT_NTP_SERVER_1, MQTT_NTP_SERVER_2);
+        Logger::info("NTP server (DHCP): " + activeNtpServer);
+    } else {
+        configTime(0, 0, MQTT_NTP_SERVER_1, MQTT_NTP_SERVER_2);
+        Logger::info("NTP servers (default): " MQTT_NTP_SERVER_1 ", " MQTT_NTP_SERVER_2);
+    }
+    ntpStarted = true;
+}
+
+void MQTTManager::applyTransport() {
+    ntpStarted = false; // the NTP server may have changed
+    if (mqttClient.connected()) {
+        mqttClient.disconnect();
+    }
+    if (!mqttTls) {
+        mqttClient.setClient(wifiClient);
+        return;
+    }
+    const char* pem = mqttCa.isEmpty() ? MQTT_DEFAULT_ROOT_CA : mqttCa.c_str();
+#if defined(ESP32)
+    // setCACert keeps the pointer: mqttCa must not change while connected (it is only replaced in saveCredentials,
+    // which disconnects first).
+    secureClient.setCACert(pem);
+#else
+    delete trustAnchors;
+    trustAnchors = new BearSSL::X509List(pem);
+    secureClient.setTrustAnchors(trustAnchors);
+    secureClient.setBufferSizes(MQTT_TLS_RX_BUFFER, MQTT_TLS_TX_BUFFER);
+#endif
+    mqttClient.setClient(secureClient);
+    Logger::info(String("MQTT over TLS enabled, trust anchor: ") + (mqttCa.isEmpty() ? "built-in (Let's Encrypt ISRG Root X1)" : "custom CA"));
+}
+
 bool MQTTManager::connectToMQTT(const String& server, int port,
                        const String& user, const String& password,
                        const String& topic, const String& clientPrefix) {
-    Logger::info("MQTT connection " + server + ":" + String(port) + "...");
+    Logger::info("MQTT connection " + server + ":" + String(port) + (mqttTls ? " (TLS)" : "") + "...");
+    if (mqttTls) {
+        if (!ntpStarted) {
+            startTimeSync();
+        }
+        if (!isTimeSynced()) {
+            // The certificate dates cannot be checked without a clock: retry at the next reconnection attempt.
+            Logger::warning("MQTT TLS: waiting for NTP time synchronisation");
+            return false;
+        }
+#if defined(ESP8266)
+        secureClient.setX509Time(time(nullptr));
+#endif
+    }
     String mac = wifiManager->getMACAddress();
     mac.replace(":", "");
     sessionName = clientPrefix + mac;
@@ -108,21 +192,31 @@ void MQTTManager::staticCallback(char* topic, uint8_t* payload, unsigned int len
 
 void MQTTManager::saveCredentials(const String& newServer, int newPort,
                                   const String& newUser, const String& newPassword,
-                                  const String& newTopic) {
+                                  const String& newTopic, bool newTls, const String& newCaPem,
+                                  const String& newNtpServer) {
+    if (mqttClient.connected()) {
+        mqttClient.disconnect();
+    }
     mqttServer   = newServer;
     mqttPort     = newPort;
     mqttUser     = newUser;
     mqttPassword = newPassword;
     mqttTopic    = newTopic;
+    mqttTls      = newTls;
+    mqttCa       = newCaPem;
+    mqttNtp      = newNtpServer;
     topicBase   = String(MQTT_BASE_TOPIC) + "/" + mqttTopic;
+    applyTransport();
     mqttClient.setServer(mqttServer.c_str(), mqttPort);
     mqttClient.setCallback(staticCallback);
-    if (mqttClient.connected()) {
-        mqttClient.disconnect();
-    }
-    StorageManager::saveMQTTConfig(mqttServer, mqttPort, mqttUser, mqttPassword, mqttTopic);
+    StorageManager::saveMQTTConfig(mqttServer, mqttPort, mqttUser, mqttPassword, mqttTopic, mqttTls, mqttNtp);
+    StorageManager::saveMQTTCa(mqttCa);
 }
 
 bool MQTTManager::loadCredentials() {
-    return StorageManager::loadMQTTConfig(mqttServer, mqttPort, mqttUser, mqttPassword, mqttTopic);
+    bool ok = StorageManager::loadMQTTConfig(mqttServer, mqttPort, mqttUser, mqttPassword, mqttTopic, mqttTls, mqttNtp);
+    if (ok) {
+        StorageManager::loadMQTTCa(mqttCa);
+    }
+    return ok;
 }

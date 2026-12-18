@@ -355,16 +355,37 @@ services:`;
         compose += `
   mqtt:
     image: eclipse-mosquitto:\${MQTT_VERSION:-2.0.20}
-    container_name: electrostore-mqtt
+    container_name: electrostore-mqtt`;
+        if (isMqttBehindTraefikTls(config)) {
+            // Traefik terminates TLS (certificate issued automatically by the cert resolver) and forwards plain MQTT
+            // to Mosquitto over the Docker network: the plain port 1883 is not published on the host.
+            compose += `
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${config.traefik.network}"
+      - "traefik.tcp.routers.electrostoremqtt.rule=HostSNI(\`${getMqttPublicHost(config)}\`)"
+      - "traefik.tcp.routers.electrostoremqtt.entrypoints=${config.mqtt.traefikEntrypoint}"
+      - "traefik.tcp.routers.electrostoremqtt.tls=true"
+      - "traefik.tcp.routers.electrostoremqtt.tls.certresolver=${config.traefik.certResolver}"
+      - "traefik.tcp.services.electrostoremqtt.loadbalancer.server.port=1883"`;
+        } else {
+            compose += `
     ports:
-      - "1883:1883"
+      - "1883:1883"`;
+        }
+        compose += `
     volumes:
       - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./config/mosquitto/mosquitto.acl:/mosquitto/config/mosquitto.acl:ro
       - ./config/mosquitto/mosquitto.passwd:/mosquitto/config/mosquitto.passwd
       - mqtt-data:/mosquitto/data
       - mqtt-logs:/mosquitto/log
     networks:
-      - electrostore
+      - electrostore`;
+        if (isMqttBehindTraefikTls(config)) {
+            compose += `\n      - ${config.traefik.network}`;
+        }
+        compose += `
     restart: unless-stopped
 `;
     }
@@ -508,6 +529,7 @@ function generateApiAppsettings(config) {
         settings.MQTT = {
             "Server": "electrostore-mqtt",
             "Port": 1883,
+            "Tls": false,
             "Username": config.mqtt.user,
             "Password": config.useVault ? "{{vault:mqtt_password}}" : config.mqtt.password,
             "ContainerName": "electrostore-mqtt",
@@ -518,8 +540,9 @@ function generateApiAppsettings(config) {
         settings.MQTT = {
             "Server": mqtt.host,
             "Port": parseInt(mqtt.port),
+            "Tls": mqtt.tls,
             "Username": mqtt.user,
-            "Password": config.useVault ? "{{vault:mqtt_password}}" : config.mqtt.password,
+            "Password": config.useVault ? "{{vault:mqtt_password}}" : mqtt.password,
             "ContainerName": mqtt.containerName || "mosquitto",
             "ClientId": "electrostore-api"
         };
@@ -847,6 +870,7 @@ function generateWorkerAppsettings(config) {
         settings.MQTT = {
             "Host": "electrostore-mqtt",
             "Port": "1883",
+            "Tls": false,
             "Username": config.mqtt.user,
             "Password": config.useVault ? "{{vault:mqtt_password}}" : config.mqtt.password,
             "ContainerName": "electrostore-mqtt",
@@ -857,6 +881,7 @@ function generateWorkerAppsettings(config) {
         settings.MQTT = {
             "Host": mqtt.host,
             "Port": mqtt.port,
+            "Tls": mqtt.tls,
             "Username": mqtt.user,
             "Password": config.useVault ? "{{vault:mqtt_password}}" : mqtt.password,
             "ContainerName": mqtt.containerName || "mosquitto",
@@ -1199,8 +1224,37 @@ function generateMosquittoConfig(config) {
 persistence true
 persistence_location /mosquitto/data/
 password_file /mosquitto/config/mosquitto.passwd
+acl_file /mosquitto/config/mosquitto.acl
 allow_anonymous false
 `;
+}
+
+// Generate Mosquitto ACL file.
+// Each store (ESP) authenticates with its mqtt_name_store as username (the API only accepts [A-Za-z0-9._-] there,
+// so "%u" can never contain a wildcard or a topic separator). A store can therefore only:
+//   - subscribe to its own electrostore/<name>/leds
+//   - publish to its own electrostore/<name>/status (including its Last Will)
+// It cannot read other stores' topics, subscribe to "#" / "$SYS/#" or publish anywhere else.
+// The service account (API + Worker) is limited to what the services actually do.
+function generateMosquittoAcl(config) {
+    return `# Service account used by electrostoreAPI (publishes LED commands) and electrostoreWORKER (reads store status)
+user ${config.mqtt.user}
+topic write electrostore/+/leds
+topic read electrostore/+/status
+
+# Store accounts (ESP): username == mqtt_name_store
+pattern read electrostore/%u/leds
+pattern write electrostore/%u/status
+`;
+}
+
+// Traefik terminates TLS for MQTT only when Traefik + TLS are enabled (automatic certificate, nothing to upload on the ESP)
+function isMqttBehindTraefikTls(config) {
+    return !!(config.useMQTT && config.useTraefik && config.traefik && config.traefik.tlsEnable);
+}
+
+function getMqttPublicHost(config) {
+    return config.mqtt.publicHost || ('mqtt.' + config.frontUrlObj.hostname);
 }
 
 // Generate Mosquitto password file
