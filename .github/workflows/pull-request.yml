@@ -52,7 +52,7 @@ jobs:
     needs: detect-changes
     uses: ./.github/workflows/quality.yml
     with:
-      branch: ${{ github.head_ref }}
+      branch: refs/pull/${{ github.event.pull_request.number }}/merge
       api: ${{ needs.detect-changes.outputs.api == 'true' }}
       cron: ${{ needs.detect-changes.outputs.cron == 'true' }}
       front: ${{ needs.detect-changes.outputs.front == 'true' }}
@@ -92,7 +92,7 @@ jobs:
     needs: detect-changes
     uses: ./.github/workflows/tests.yml
     with:
-      branch: ${{ github.head_ref }}
+      branch: refs/pull/${{ github.event.pull_request.number }}/merge
       sonar_prefix: PR-${{ github.event.pull_request.number }}
       sonar_fail_severities: BLOCKER,HIGH
       api: ${{ needs.detect-changes.outputs.api == 'true' || needs.detect-changes.outputs.testAPI == 'true' }}
