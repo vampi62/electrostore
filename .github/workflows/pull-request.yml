@@ -16,6 +16,7 @@ jobs:
       front: ${{ steps.filter.outputs.front }}
       notif: ${{ steps.filter.outputs.notif }}
       worker: ${{ steps.filter.outputs.worker }}
+      ledstore: ${{ steps.filter.outputs.ledstore }}
       testAPI: ${{ steps.filter.outputs.testAPI }}
       testCRON: ${{ steps.filter.outputs.testCRON }}
       testFRONT: ${{ steps.filter.outputs.testFRONT }}
@@ -37,6 +38,9 @@ jobs:
             front: 'electrostoreFRONT/**'
             notif: 'electrostoreNOTIF/**'
             worker: 'electrostoreWORKER/**'
+            ledstore:
+              - 'ledstore/code/**'
+              - '.github/workflows/ledstore-build.yml'
             testAPI: 'tests/electrostoreAPI/**'
             testCRON: 'tests/electrostoreCRON/**'
             testFRONT: 'tests/electrostoreFRONT/**'
@@ -58,6 +62,14 @@ jobs:
       contents: read
       pull-requests: read
     secrets: inherit
+
+  ledstore-build:
+    name: ledstore build
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ledstore == 'true'
+    uses: ./.github/workflows/ledstore-build.yml
+    permissions:
+      contents: read
 
   # Only fails on vulnerable dependencies introduced by this PR (manifest diff).
   # The full audit of existing dependencies runs in audit.yml (main/tags + schedule).
