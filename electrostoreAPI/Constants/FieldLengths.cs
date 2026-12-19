@@ -25,11 +25,14 @@ public static class FieldLengths
     public const int MaxCoordinateLength = 50;
     public const int MaxPostalCodeLength = 20;
     public const int MaxChatMessageLength = 4000;
+    public const int MaxFirmwareVersionLength = 32;
+    public const int MaxFirmwarePlatformLength = 16;
     public const int MaxAiChatFileCount = 5;
     public static readonly ImmutableArray<string> AllowedAiTextExtensions = [".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".log", ".ini", ".toml"];
     public static int MaxDocumentSizeMB { get; private set; } = 5; // in MB
     public static int MaxImageSizeMB { get; private set; } = 5; // in MB
     public static int MaxAudioSizeMB { get; private set; } = 25; // in MB
+    public static int MaxFirmwareSizeMB { get; private set; } = 4; // in MB (ESP OTA slot size)
     public static ImmutableDictionary<string, string> AllowedImageMimeTypes { get; private set; } = ImmutableDictionary.CreateRange<string, string>(new[]
     {
         KeyValuePair.Create("image/png", ".png"),
@@ -80,6 +83,7 @@ public static class FieldLengths
         if (documentMimeTypes != null && documentMimeTypes.Count > 0)
             AllowedDocumentMimeTypes = ImmutableDictionary.CreateRange(documentMimeTypes);
         MaxAudioSizeMB = configuration.GetValue<int>("FileValidation:MaxAudioSizeMB", MaxAudioSizeMB);
+        MaxFirmwareSizeMB = configuration.GetValue<int>("FileValidation:MaxFirmwareSizeMB", MaxFirmwareSizeMB);
         var audioMimeTypes = configuration.GetSection("FileValidation:AllowedAudioMimeTypes").Get<Dictionary<string, string>>();
         if (audioMimeTypes != null && audioMimeTypes.Count > 0)
             AllowedAudioMimeTypes = ImmutableDictionary.CreateRange(audioMimeTypes);

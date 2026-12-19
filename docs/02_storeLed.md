@@ -114,6 +114,23 @@ After enabling OTA in the web interface, you can update the firmware wirelessly 
 
 **Note**: The ESP must be powered on and connected to the same network as your computer for OTA updates to work.
 
+#### Remote updates from the web interface (no PlatformIO needed)
+
+A store running a firmware that supports it can be updated from ElectroStore itself:
+
+1. **Add the firmware to the server.** Download the `ledstore-<board>-<version>.bin` files attached to the [GitHub release](https://github.com/vampi62/electrostore/releases) and upload them in the **Ledstore firmwares** page (admin only), choosing the board (`esp32` / `esp8266`) that matches the file. The server computes the SHA-256 of the file; you can also paste the one you expect and the upload is refused if it differs.
+2. **Update a store.** Open the store page, pick a version in **Firmware update** and click *Install* (or call `POST /api/store/{id}/update` with `{"version": "1.3.0"}`). The store must be online and must have reported its board.
+3. The API publishes the command on `electrostore/<mqtt name>/update`; the store downloads the binary from the one-time URL contained in it (valid for 10 minutes by default, `Ledstore:OtaWindowSeconds`), verifies its SHA-256, flashes it and restarts. Its new version then appears on the store page.
+
+Requirements and limits:
+
+- The version shown on the store page comes from the store's own `online` message: a store running an older firmware reports no version/board and must be flashed once with PlatformIO (USB or ArduinoOTA) before it can be updated remotely.
+- The broker ACL must let the stores read `electrostore/%u/update` and the API write `electrostore/+/update` (see [installation](01_installation.md); an existing `mosquitto.acl` must be completed).
+- The download URL is built from `Ledstore:PublicApiUrl` (or the URL of the request). With an `https://` URL the ledstore validates the certificate with the CA of its MQTT settings (the built-in Let's Encrypt root by default) and needs NTP time; an `http://` URL works on a trusted network.
+- The firmware version is injected at build time from the git tag (`vX.Y.Z` → `X.Y.Z`; `dev-<sha>` for other builds, `dev` for a local build), there is nothing to edit in `config.h`.
+- An ESP8266 needs free flash for a second copy of the firmware: on a 1 MB module (`esp12e` with the default `1M64` layout) the image is too large and the store reports it cannot update; use a board with 2 MB or more of flash.
+- A binary is only accepted by the server if it starts with the ESP image magic byte (`0xE9`) and is at most `FileValidation:MaxFirmwareSizeMB` (4 MB).
+
 ### Status LED
 
 The first LED on the WS2812B strip indicates the module status:
@@ -127,6 +144,7 @@ The first LED on the WS2812B strip indicates the module status:
 | Cyan | WiFi connected successfully |
 | Purple blinking | MQTT connection failed |
 | Green | MQTT connected successfully |
+| Orange | Downloading / installing a remote firmware update |
 
 ---
 

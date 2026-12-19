@@ -11,6 +11,8 @@ service StoresMqttGrpc {
 message UpdateStoreMqttStatusRequest {
   string mqtt_name_store       = 1;
   bool   is_mqtt_connected     = 2;
+  string ledstore_version      = 3; // firmware version reported in the "online" status (empty = not reported)
+  string ledstore_platform     = 4; // "esp32" / "esp8266" (empty = not reported)
 }
 
 message UpdateStoreMqttStatusReply {

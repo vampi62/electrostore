@@ -1,0 +1,12 @@
+{
+	"Title": "Ledstore firmwares",
+	"Description": "Compiled ledstore firmware versions stored on the server. A store can be updated remotely to any version available for its board.",
+	"Add": "Add a firmware",
+	"FilterVersion": "Version",
+	"FilterPlatform": "Board",
+	"Version": "Version",
+	"Platform": "Board",
+	"Size": "Size (bytes)",
+	"Sha256": "SHA-256",
+	"CreatedAt": "Added on"
+}

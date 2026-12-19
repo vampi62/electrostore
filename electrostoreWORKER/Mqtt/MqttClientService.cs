@@ -2,6 +2,7 @@ using ElectrostoreWORKER.Grpc;
 using MQTTnet;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
+using System.Text.Json;
 
 namespace ElectrostoreWORKER.Mqtt;
 
@@ -108,15 +109,51 @@ public class MqttClientService : BackgroundService
 
             if (!string.IsNullOrWhiteSpace(mqttName))
             {
-                var isConnected = payload?.Trim() is "1" or "true" or "online";
-                _ = UpdateStoreMqttStatusAsync(mqttName, isConnected);
+                var status = ParseStatusPayload(payload);
+                _ = UpdateStoreMqttStatusAsync(mqttName, status.IsConnected, status.Version, status.Platform);
             }
         }
 
         return Task.CompletedTask;
     }
 
-    private async Task UpdateStoreMqttStatusAsync(string mqttNameStore, bool isConnected)
+    internal readonly record struct StoreStatus(bool IsConnected, string Version, string Platform);
+
+    /// <summary>
+    /// Status published by a ledstore: either the plain string "online"/"offline" (older firmware, and the Last Will),
+    /// or JSON <c>{"status":"online","version":"1.3.0","platform":"esp32"}</c>.
+    /// </summary>
+    internal static StoreStatus ParseStatusPayload(string? payload)
+    {
+        var text = payload?.Trim() ?? string.Empty;
+        if (text.StartsWith('{'))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                var statusText = GetString(root, "status");
+                return new StoreStatus(
+                    statusText is "1" or "true" or "online",
+                    GetString(root, "version"),
+                    GetString(root, "platform"));
+            }
+            catch (JsonException)
+            {
+                return new StoreStatus(false, string.Empty, string.Empty);
+            }
+        }
+        return new StoreStatus(text is "1" or "true" or "online", string.Empty, string.Empty);
+    }
+
+    private static string GetString(JsonElement root, string name) =>
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()?.Trim() ?? string.Empty
+            : string.Empty;
+
+    private async Task UpdateStoreMqttStatusAsync(string mqttNameStore, bool isConnected, string version, string platform)
     {
         try
         {
@@ -124,13 +161,15 @@ public class MqttClientService : BackgroundService
                 new UpdateStoreMqttStatusRequest
                 {
                     MqttNameStore   = mqttNameStore,
-                    IsMqttConnected = isConnected
+                    IsMqttConnected = isConnected,
+                    LedstoreVersion = version,
+                    LedstorePlatform = platform
                 });
 
             if (reply.Success)
                 _logger.LogInformation(
-                    "MQTT: store(s) '{Name}' updated - connected={Connected}, count={Count}",
-                    mqttNameStore, isConnected, reply.StoreCount);
+                    "MQTT: store(s) '{Name}' updated - connected={Connected}, version={Version}, count={Count}",
+                    mqttNameStore, isConnected, version, reply.StoreCount);
             else
                 _logger.LogWarning(
                     "MQTT: no store found for mqtt_name_store='{Name}'.", mqttNameStore);

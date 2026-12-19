@@ -22,7 +22,9 @@ public class StoreMqttGrpcService : StoresMqttGrpc.StoresMqttGrpcBase
     {
         var mqttStatusDto = new UpdateStoreMqttStatusDto
         {
-            is_mqtt_connected_store = request.IsMqttConnected
+            is_mqtt_connected_store = request.IsMqttConnected,
+            ledstore_version_store = request.LedstoreVersion,
+            ledstore_platform_store = request.LedstorePlatform
         };
         var updatedCount = await _storeService.UpdateStoreMqttStatusByMqttNameAsync(
             request.MqttNameStore, mqttStatusDto, context.CancellationToken);

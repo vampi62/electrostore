@@ -153,6 +153,8 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.project_tag, opt => opt.MapFrom(src => src.ProjectTag))
             .ForMember(dest => dest.project, opt => opt.MapFrom(src => src.Project));
 
+        CreateMap<LedstoreFirmwares, ReadLedstoreFirmwareDto>();
+
         CreateMap<CreateStoreDto, Stores>();
         CreateMap<Stores, ReadStoreDto>();
         CreateMap<Stores, ReadExtendedStoreDto>();

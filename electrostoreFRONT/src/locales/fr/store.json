@@ -100,5 +100,16 @@
 	"TagActions": "Actions",
 	"TagAdded": "Tag ajouté au rangement",
 	"TagDeleted": "Tag supprimé du rangement",
-	"TagRestored": "Tag restauré"
+	"TagRestored": "Tag restauré",
+	"FirmwareVersion": "Version du firmware",
+	"FirmwareUnknown": "Inconnue",
+	"FirmwareUpdate": "Mise à jour du firmware",
+	"FirmwareChoose": "Choisir une version",
+	"FirmwareInstall": "Installer",
+	"FirmwareManage": "Gérer les firmwares",
+	"FirmwareNoneAvailable": "Aucun firmware disponible pour cette carte.",
+	"FirmwareStoreOffline": "Le store doit être connecté au MQTT pour être mis à jour.",
+	"FirmwarePlatformUnknown": "La carte de ce store est inconnue : son firmware ne la communique pas, il doit être flashé manuellement une fois.",
+	"FirmwareUpdateSent": "Mise à jour vers {version} envoyée au store",
+	"FirmwarePending": "Mise à jour vers {version} demandée : le store peut la télécharger jusqu'à {time}."
 }

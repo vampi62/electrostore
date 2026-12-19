@@ -119,6 +119,8 @@ jobs:
     uses: ./.github/workflows/ledstore-build.yml
     permissions:
       contents: read
+    with:
+      version: ${{needs.init-work.outputs.VERSION}}
 
   release:
     needs:

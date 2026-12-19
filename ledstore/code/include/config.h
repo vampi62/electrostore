@@ -54,6 +54,23 @@
 // Web server configuration
 #define WEB_SERVER_PORT 80
 
-#define VERSION "1.2"
+// Firmware version. The CI workflow injects it at build time (-DFIRMWARE_VERSION="1.3.0", derived from the git tag);
+// a local build without that flag reports "dev".
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "dev"
+#endif
+#define VERSION FIRMWARE_VERSION
+
+// Platform identifier, reported to the server so it only offers a compatible firmware binary.
+#if defined(ESP32)
+#define FIRMWARE_PLATFORM "esp32"
+#elif defined(ESP8266)
+#define FIRMWARE_PLATFORM "esp8266"
+#endif
+
+// Remote firmware update (OTA over HTTP(S)), commanded by the API through MQTT
+#define OTA_UPDATE_SUBTOPIC       "update"   // electrostore/<topic>/update
+#define OTA_HTTP_TIMEOUT_MS       30000
+#define OTA_MAX_URL_LENGTH        512
 
 #endif

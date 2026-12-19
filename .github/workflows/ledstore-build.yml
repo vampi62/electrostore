@@ -2,7 +2,19 @@ name: ledstore build
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: 'Firmware version to embed (tag such as v1.3.0 or dev-<sha>). Defaults to dev-<commit sha>.'
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Firmware version to embed (tag such as v1.3.0 or dev-<sha>). Defaults to dev-<commit sha>.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -39,8 +51,29 @@ jobs:
           pio-${{ matrix.env }}-
     - name: Install PlatformIO
       run: pip install platformio
+    - name: Compute firmware version
+      id: version
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        # A release tag (v1.3.0) is embedded without its leading "v" so the version reported by the
+        # ledstore over MQTT matches the one registered in the API.
+        version="${INPUT_VERSION#v}"
+        if [ -z "$version" ]; then
+          version="dev-${GITHUB_SHA::8}"
+        fi
+        # The version ends up in a C string literal and in a URL/JSON: keep it to a safe charset.
+        if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+          echo "::error::Invalid firmware version '$version'"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "Firmware version: $version"
     - name: Build firmware
-      run: pio run -e ${{ matrix.env }}
+      env:
+        FIRMWARE_VERSION: ${{ steps.version.outputs.version }}
+      # config.h falls back to "dev" when FIRMWARE_VERSION is not defined (local builds).
+      run: PLATFORMIO_BUILD_FLAGS="-DFIRMWARE_VERSION=\\\"${FIRMWARE_VERSION}\\\"" pio run -e ${{ matrix.env }}
     - name: Upload firmware
       uses: actions/upload-artifact@v7
       with:

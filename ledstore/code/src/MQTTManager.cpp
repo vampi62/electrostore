@@ -8,7 +8,10 @@
 MQTTManager* MQTTManager::_instance = nullptr;
 
 MQTTManager::MQTTManager(WiFiManager* wm) : wifiManager(wm)
-, mqttClient(wifiClient), mqttPort(MQTT_DEFAULT_PORT), mqttTls(false), _lastReconnectAttempt(0) {}
+, mqttClient(wifiClient), mqttPort(MQTT_DEFAULT_PORT), mqttTls(false), _lastReconnectAttempt(0) {
+    // PubSubClient's default packet size is 256 bytes: too small for LED batches and firmware update commands.
+    mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
+}
 
 bool MQTTManager::begin() {
     _instance = this;
@@ -117,6 +120,7 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
     topicBase   = String(MQTT_BASE_TOPIC) + "/" + topic;
     ledsTopic = topicBase + "/leds";
     statusTopic = topicBase + "/status";
+    updateTopic = topicBase + "/" + OTA_UPDATE_SUBTOPIC;
 
     bool connected = mqttClient.connect(
         sessionName.c_str(),
@@ -130,8 +134,17 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
 
     if (connected) {
         mqttClient.subscribe(ledsTopic.c_str(), 1); // Subscribe to the LEDs topic with QoS 1
-        publish("status", "online", true);
-        Logger::info("MQTT connected, subscribed to: " + ledsTopic);
+        mqttClient.subscribe(updateTopic.c_str(), 1);
+        // The online status carries the running firmware version and platform so the server can record them.
+        // (the Last Will stays the plain string "offline")
+        StaticJsonDocument<128> statusDoc;
+        statusDoc["status"]   = "online";
+        statusDoc["version"]  = VERSION;
+        statusDoc["platform"] = FIRMWARE_PLATFORM;
+        String statusPayload;
+        serializeJson(statusDoc, statusPayload);
+        publish("status", statusPayload, true);
+        Logger::info("MQTT connected, subscribed to: " + ledsTopic + ", " + updateTopic);
         return true;
     }
 
@@ -162,6 +175,28 @@ bool MQTTManager::publish(const String& subtopic, const String& payload, bool re
     bool ok = mqttClient.publish(fullTopic.c_str(), payload.c_str(), retained);
     if (!ok) Logger::error("MQTT publish failed on: " + fullTopic);
     return ok;
+}
+
+const char* MQTTManager::getCaPem() const {
+    return mqttCa.isEmpty() ? MQTT_DEFAULT_ROOT_CA : mqttCa.c_str();
+}
+
+bool MQTTManager::waitForTimeSync(unsigned long timeoutMs) {
+    if (!ntpStarted) {
+        startTimeSync();
+    }
+    unsigned long start = millis();
+    while (!isTimeSynced() && millis() - start < timeoutMs) {
+        delay(200);
+        yield();
+    }
+    return isTimeSynced();
+}
+
+void MQTTManager::disconnectForUpdate() {
+    if (mqttClient.connected()) {
+        mqttClient.disconnect();
+    }
 }
 
 bool MQTTManager::isConnected() {

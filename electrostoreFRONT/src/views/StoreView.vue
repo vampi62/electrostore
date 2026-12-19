@@ -10,7 +10,7 @@ import type FormContainer from "@/components/FormContainer.vue";
 import type Store from "@/components/Store.vue";
 import { isNewId } from "@/utils";
 import { StorePositionMode } from "@/enums";
-import { useConfigsStore, useStoresStore, useStoresTagsStore, useStoresBoxsStore, useStoresLedsStore, useItemsBoxsStore, useEquipementsBoxsStore, useTagsStore, useItemsStore, useZonesStore, useEquipementsStore, useAuthStore } from "@/stores";
+import { useConfigsStore, useLedstoreFirmwaresStore, useStoresStore, useStoresTagsStore, useStoresBoxsStore, useStoresLedsStore, useItemsBoxsStore, useEquipementsBoxsStore, useTagsStore, useItemsStore, useZonesStore, useEquipementsStore, useAuthStore } from "@/stores";
 
 import type { FilterLabel } from "@/types/filter";
 import type { FormLabel } from "@/types/form";
@@ -34,6 +34,7 @@ const router = useRouter();
 
 const configsStore = useConfigsStore();
 const storesStore = useStoresStore();
+const ledstoreFirmwaresStore = useLedstoreFirmwaresStore();
 const storesTagsStore = useStoresTagsStore();
 const storesBoxsStore = useStoresBoxsStore();
 const storesLedsStore = useStoresLedsStore();
@@ -85,11 +86,67 @@ async function fetchAllData() {
 		}
 		storesTagsStore.getStoreTagByInterval({ id_store: storeId.value }, 100, 0, ["tag"]);
 		storesStore.loadToEdition(storeId.value);
+		fetchFirmwares();
 	}
 }
 onMounted(() => {
 	fetchAllData();
 });
+
+// ledstore firmware: version reported by the store and remote update
+const firmwareSelected = ref("");
+const firmwareUpdateLoading = ref(false);
+const storeFirmwarePlatform = computed(() => storesStore.stores[storeId.value]?.ledstore_platform_store);
+const storeFirmwareVersions = computed(() => ledstoreFirmwaresStore.ledstoreFirmwaresByPlatform(storeFirmwarePlatform.value));
+const firmwareVersionLabel = computed(() => {
+	const store = storesStore.stores[storeId.value];
+	if (!store?.ledstore_version_store) {
+		return t("store.FirmwareUnknown");
+	}
+	return store.ledstore_platform_store ? `${store.ledstore_version_store} (${store.ledstore_platform_store})` : store.ledstore_version_store;
+});
+const firmwarePending = computed(() => {
+	const store = storesStore.stores[storeId.value];
+	if (!store?.ota_version_store || !store.ota_expires_at_store || new Date(store.ota_expires_at_store).getTime() < Date.now()) {
+		return null;
+	}
+	return { version: store.ota_version_store, expiresAt: new Date(store.ota_expires_at_store).toLocaleTimeString() };
+});
+const firmwareUpdateDisabledReason = computed(() => {
+	const store = storesStore.stores[storeId.value];
+	if (!store?.is_mqtt_connected_store) {
+		return t("store.FirmwareStoreOffline");
+	}
+	if (!store.ledstore_platform_store) {
+		return t("store.FirmwarePlatformUnknown");
+	}
+	return "";
+});
+async function fetchFirmwares() {
+	const platform = storeFirmwarePlatform.value;
+	if (!platform) {
+		return;
+	}
+	try {
+		await ledstoreFirmwaresStore.getLedstoreFirmwareByInterval(100, 0, [], [{ key: "platform_ledstore_firmware", compareMethod: "==", value: platform }], { key: "id_ledstore_firmware", order: "desc" });
+	} catch (e) {
+		addNotification({ message: e, type: "error" });
+	}
+}
+const firmwareUpdate = async() => {
+	if (!firmwareSelected.value) {
+		return;
+	}
+	firmwareUpdateLoading.value = true;
+	try {
+		await storesStore.updateStoreFirmware(storeId.value, firmwareSelected.value);
+		addNotification({ message: t("store.FirmwareUpdateSent", { version: firmwareSelected.value }), type: "success" });
+	} catch (e) {
+		addNotification({ message: e, type: "error" });
+	} finally {
+		firmwareUpdateLoading.value = false;
+	}
+};
 onBeforeUnmount(() => {
 	storesStore.clearEdition(storeId.value);
 });
@@ -479,6 +536,7 @@ const labelForm = computed<FormLabel[]>(() => [
 	{ key: "ymax_store", label: "store.ZoneYMax", type: "number", enableCondition: "func.hasPermission([2])", showCondition: "edition?.id_zone" },
 	{ key: "is_mqtt_connected_store", label: "store.MqttConnected", type: "checkbox", enableCondition: "false" },
 	{ key: "mqtt_last_seen_store", label: "store.MqttLastSeen", type: "datetime", enableCondition: "false" },
+	{ key: "ledstore_version_store", label: "store.FirmwareVersion", type: "computed", value: firmwareVersionLabel.value, showCondition: "!func.isNewStore()" },
 ]);
 const labelTableauModalTag = ref<TableauLabel[]>([
 	{ label: "store.TagName", sortable: true, key: "name_tag", valueKey: "name_tag", type: "text" },
@@ -532,7 +590,7 @@ useTabGuard(storesStore, () => storeId.value, "storeEdition", [
 	<div v-if="storesStore.stores[storeId] || isNewId(storeId)" class="w-full">
 		<div class="mb-6 flex justify-between flex-wrap w-full space-y-4 sm:space-y-0 sm:space-x-4">
 			<FormContainer ref="formContainer" :schema-builder="createSchema" :labels="labelForm" :store-edition="storesStore.storeEdition[storeId] || {}" :store-data="storesStore.stores[storeId]" :store-user="authStore.user"
-				:store-function="{ hasPermission: (validPerm: number[]) => authStore.hasPermission(validPerm) }"/>
+				:store-function="{ hasPermission: (validPerm: number[]) => authStore.hasPermission(validPerm), isNewStore: () => isNewId(storeId) }"/>
 			<Tags :current-tags="storesTagsStore.storeTagsByStore(storeId)" :ready-store="storesTagsStore.storeTagReadyByStore(storeId)" :tags-store="tagsStore.tags" :tags-draft-store="tagsStore.tagsWithDraft" :can-edit="authStore.hasPermission([1, 2])"
 				:delete-function="(value: string) => tagDelete(value)"
 				:restore-function="(value: string) => tagRestore(value)"
@@ -542,6 +600,31 @@ useTabGuard(storesStore, () => storeId.value, "storeEdition", [
 								, 'totalCount': tagsStore.tagsCount(filterTag) }"
 				:meta ="{ 'keyPoids': 'weight_tag', 'keyName': 'name_tag' }"
 				/>
+		</div>
+		<div v-if="!isNewId(storeId) && authStore.hasPermission([2])" class="mb-6 p-4 bg-gray-100 rounded">
+			<h3 class="text-lg font-semibold mb-2">{{ $t('store.FirmwareUpdate') }}</h3>
+			<p v-if="firmwareUpdateDisabledReason" class="text-sm text-gray-600 mb-2">{{ firmwareUpdateDisabledReason }}</p>
+			<p v-else-if="storeFirmwareVersions.length === 0" class="text-sm text-gray-600 mb-2">
+				{{ $t('store.FirmwareNoneAvailable') }}
+				<RouterLink to="/ledstore-firmwares" class="underline">{{ $t('store.FirmwareManage') }}</RouterLink>
+			</p>
+			<div v-else class="flex flex-wrap items-center gap-2">
+				<select v-model="firmwareSelected" class="border rounded px-2 py-1">
+					<option value="" disabled>{{ $t('store.FirmwareChoose') }}</option>
+					<option v-for="firmware in storeFirmwareVersions" :key="firmware.id_ledstore_firmware" :value="firmware.version_ledstore_firmware">
+						{{ firmware.version_ledstore_firmware }}
+					</option>
+				</select>
+				<button type="button" @click="firmwareUpdate"
+					:disabled="!firmwareSelected || firmwareUpdateLoading"
+					class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed">
+					{{ $t('store.FirmwareInstall') }}
+				</button>
+				<RouterLink to="/ledstore-firmwares" class="text-sm underline">{{ $t('store.FirmwareManage') }}</RouterLink>
+			</div>
+			<p v-if="firmwarePending" class="text-sm text-gray-600 mt-2">
+				{{ $t('store.FirmwarePending', { version: firmwarePending.version, time: firmwarePending.expiresAt }) }}
+			</p>
 		</div>
 		<div class="mb-6 flex justify-between flex-wrap whitespace-pre">
 			<div class="flex-1">

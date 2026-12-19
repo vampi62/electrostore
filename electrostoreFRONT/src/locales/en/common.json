@@ -77,6 +77,7 @@
 	"VAppZones": "Zones",
 	"VAppEquipements": "Equipments",
 	"VAppCronJobs": "Cron Jobs",
+	"VAppLedstoreFirmwares": "Ledstore firmwares",
 	"VAppHome": "Home",
 	"VAppInstall": "Install",
 	"VAppProfile": "Profile",

@@ -6668,6 +6668,268 @@
         }
       }
     },
+    "/api/ledstore/firmware": {
+      "get": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "(Optional) RSQL string to filter results. Example: 'platform_ledstore_firmware==esp32'.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "(Optional) Sort string to order results. Example: 'version_ledstore_firmware,asc' or 'created_at,desc'.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDtoPaginatedResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDtoPaginatedResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDtoPaginatedResponseDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "firmware",
+                  "platform_ledstore_firmware",
+                  "version_ledstore_firmware"
+                ],
+                "type": "object",
+                "properties": {
+                  "version_ledstore_firmware": {
+                    "maxLength": 32,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                    "type": "string"
+                  },
+                  "platform_ledstore_firmware": {
+                    "type": "string"
+                  },
+                  "sha256_ledstore_firmware": {
+                    "pattern": "^[A-Fa-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "firmware": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "version_ledstore_firmware": {
+                  "style": "form"
+                },
+                "platform_ledstore_firmware": {
+                  "style": "form"
+                },
+                "sha256_ledstore_firmware": {
+                  "style": "form"
+                },
+                "firmware": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledstore/firmware/{id_ledstore_firmware}": {
+      "get": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "parameters": [
+          {
+            "name": "id_ledstore_firmware",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "parameters": [
+          {
+            "name": "id_ledstore_firmware",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ledstore/firmware/{id_ledstore_firmware}/download": {
+      "get": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "parameters": [
+          {
+            "name": "id_ledstore_firmware",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ledstore/firmware/{id_ledstore_firmware}/ota": {
+      "get": {
+        "tags": [
+          "LedstoreFirmware"
+        ],
+        "parameters": [
+          {
+            "name": "id_ledstore_firmware",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "store",
+            "in": "query",
+            "description": "Id of the store that is updating.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "One-time download code received in the MQTT update command.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/project": {
       "get": {
         "tags": [
@@ -11616,6 +11878,65 @@
         }
       }
     },
+    "/api/store/{id_store}/update": {
+      "post": {
+        "tags": [
+          "Stores"
+        ],
+        "parameters": [
+          {
+            "name": "id_store",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestStoreUpdateDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestStoreUpdateDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestStoreUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadStoreUpdateDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadStoreUpdateDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadStoreUpdateDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/store/{id_store}/tag": {
       "get": {
         "tags": [
@@ -16219,6 +16540,7 @@
           "mqtt_name_store": {
             "maxLength": 50,
             "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
             "type": "string"
           },
           "id_zone": {
@@ -19619,6 +19941,23 @@
           "is_mqtt_connected_store": {
             "type": "boolean"
           },
+          "ledstore_version_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ledstore_platform_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ota_version_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ota_expires_at_store": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "id_zone": {
             "type": "integer",
             "format": "int32",
@@ -20453,6 +20792,81 @@
         },
         "additionalProperties": false
       },
+      "ReadLedstoreFirmwareDto": {
+        "required": [
+          "platform_ledstore_firmware",
+          "sha256_ledstore_firmware",
+          "version_ledstore_firmware"
+        ],
+        "type": "object",
+        "properties": {
+          "id_ledstore_firmware": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version_ledstore_firmware": {
+            "type": "string",
+            "nullable": true
+          },
+          "platform_ledstore_firmware": {
+            "type": "string",
+            "nullable": true
+          },
+          "sha256_ledstore_firmware": {
+            "type": "string",
+            "nullable": true
+          },
+          "size_ledstore_firmware": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadLedstoreFirmwareDtoPaginatedResponseDto": {
+        "required": [
+          "data",
+          "filters",
+          "pagination",
+          "sort"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadLedstoreFirmwareDto"
+            },
+            "nullable": true
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationDto"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterDto"
+            },
+            "nullable": true
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SorterDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadProjectCommentDto": {
         "required": [
           "content_project_comment"
@@ -20883,6 +21297,23 @@
           "is_mqtt_connected_store": {
             "type": "boolean"
           },
+          "ledstore_version_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ledstore_platform_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ota_version_store": {
+            "type": "string",
+            "nullable": true
+          },
+          "ota_expires_at_store": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "id_zone": {
             "type": "integer",
             "format": "int32",
@@ -20961,6 +21392,32 @@
               "$ref": "#/components/schemas/ErrorDetail"
             },
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadStoreUpdateDto": {
+        "required": [
+          "platform",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id_store": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
+          },
+          "platform": {
+            "type": "string",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -21187,6 +21644,21 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequestStoreUpdateDto": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -21997,6 +22469,7 @@
           },
           "mqtt_name_store": {
             "maxLength": 50,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
             "type": "string",
             "nullable": true
           },

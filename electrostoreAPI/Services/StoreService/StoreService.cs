@@ -1,4 +1,5 @@
 using AutoMapper;
+using ElectrostoreAPI.Constants;
 using ElectrostoreAPI.Dto;
 using ElectrostoreAPI.Enums;
 using ElectrostoreAPI.Extensions;
@@ -381,9 +382,30 @@ public class StoreService : IStoreService
         {
             store.is_mqtt_connected_store = mqttStatusDto.is_mqtt_connected_store;
             store.mqtt_last_seen_store    = now;
+            if (!string.IsNullOrWhiteSpace(mqttStatusDto.ledstore_version_store))
+            {
+                store.ledstore_version_store = Truncate(mqttStatusDto.ledstore_version_store, FieldLengths.MaxFirmwareVersionLength);
+            }
+            if (!string.IsNullOrWhiteSpace(mqttStatusDto.ledstore_platform_store))
+            {
+                store.ledstore_platform_store = Truncate(mqttStatusDto.ledstore_platform_store, FieldLengths.MaxFirmwarePlatformLength);
+            }
+            // The pending update is done once the store reports the requested version: close its download window.
+            if (store.ota_version_store is not null && store.ledstore_version_store == store.ota_version_store)
+            {
+                store.ota_version_store = null;
+                store.ota_code_hash_store = null;
+                store.ota_expires_at_store = null;
+            }
         }
         await _context.SaveChangesAsync(cancellationToken);
         return stores.Count;
+    }
+
+    private static string Truncate(string value, int maxLength)
+    {
+        value = value.Trim();
+        return value.Length <= maxLength ? value : value[..maxLength];
     }
 
     private ReadStoreCompleteDto BuildStoreCompleteDto(Stores store, string mqttPassword,

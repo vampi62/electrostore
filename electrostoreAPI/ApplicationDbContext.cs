@@ -32,6 +32,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<ElectrostoreAPI.Models.ItemsTags> ItemsTags { get; set; }
     public DbSet<ElectrostoreAPI.Models.JwtTokens> JwtTokens { get; set; }
     public DbSet<ElectrostoreAPI.Models.Leds> Leds { get; set; }
+    public DbSet<ElectrostoreAPI.Models.LedstoreFirmwares> LedstoreFirmwares { get; set; }
     public DbSet<ElectrostoreAPI.Models.Projects> Projects { get; set; }
     public DbSet<ElectrostoreAPI.Models.ProjectsComments> ProjectsComments { get; set; }
     public DbSet<ElectrostoreAPI.Models.ProjectsDocuments> ProjectsDocuments { get; set; }
@@ -105,6 +106,10 @@ public class ApplicationDbContext : DbContext
 
         modelBuilder.Entity<StoresTags>()
             .HasKey(st => new { st.id_store, st.id_tag });
+
+        modelBuilder.Entity<LedstoreFirmwares>()
+            .HasIndex(f => new { f.version_ledstore_firmware, f.platform_ledstore_firmware })
+            .IsUnique();
 
         modelBuilder.Entity<UsersExternalLogins>()
             .HasIndex(l => new { l.provider, l.provider_subject })

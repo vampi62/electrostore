@@ -100,5 +100,16 @@
 	"TagActions": "Actions",
 	"TagAdded": "Tag added to store",
 	"TagDeleted": "Tag removed from store",
-	"TagRestored": "Tag restored"
+	"TagRestored": "Tag restored",
+	"FirmwareVersion": "Firmware version",
+	"FirmwareUnknown": "Unknown",
+	"FirmwareUpdate": "Firmware update",
+	"FirmwareChoose": "Choose a version",
+	"FirmwareInstall": "Install",
+	"FirmwareManage": "Manage firmwares",
+	"FirmwareNoneAvailable": "No firmware available for this board.",
+	"FirmwareStoreOffline": "The store must be connected to MQTT to be updated.",
+	"FirmwarePlatformUnknown": "The board of this store is unknown: its firmware does not report it and must be flashed manually once.",
+	"FirmwareUpdateSent": "Update to {version} sent to the store",
+	"FirmwarePending": "Update to {version} requested: the store can download it until {time}."
 }

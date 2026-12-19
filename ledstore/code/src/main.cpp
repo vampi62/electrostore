@@ -5,6 +5,7 @@
 #include "StorageManager.h"
 #include "MQTTManager.h"
 #include "OTAManager.h"
+#include "FirmwareUpdater.h"
 #include "StripLedManager.h"
 #include "Logger.h"
 
@@ -12,6 +13,7 @@ WiFiManager     wifiManager;
 OTAManager      otaManager;
 StripLedManager stripLedManager;
 MQTTManager     mqttManager(&wifiManager);
+FirmwareUpdater firmwareUpdater(&mqttManager);
 WebServer       webServer(&wifiManager, &mqttManager, &otaManager);
 
 void setup() {
@@ -57,7 +59,17 @@ void setup() {
     otaManager.begin();
 
     // Initialize MQTT
+    // The download blocks loop(): light LED 1 orange first so the user can tell the store is updating.
+    firmwareUpdater.onStart([]() {
+        stripLedManager.setLed(0, 255, 100, 0, 1, 100);
+        stripLedManager.show();
+    });
     mqttManager.setCallback([](const String& topic, const DynamicJsonDocument& payload) {
+        // Firmware update command: electrostore/<topic>/update (executed from loop())
+        if (topic.endsWith("/" OTA_UPDATE_SUBTOPIC)) {
+            firmwareUpdater.schedule(payload);
+            return;
+        }
         if (payload.containsKey("leds"))
         {
             JsonArrayConst ledsArray = payload["leds"].as<JsonArrayConst>();
@@ -111,6 +123,7 @@ void loop() {
     wifiManager.handleConnection();
     mqttManager.handleConnection();
     otaManager.handle();
+    firmwareUpdater.handle();
     static unsigned long lastShow = 0;
     if (millis() - lastShow >= 20) {  // ~50 fps
         lastShow = millis();

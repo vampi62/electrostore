@@ -399,6 +399,86 @@ namespace ElectrostoreAPI.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateStoreMqttStatus_ShouldRecordVersionAndPlatform_WhenReported()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            context.Stores.Add(BuildStore("a", "ledstore"));
+            await context.SaveChangesAsync();
+            var service = CreateService(context);
+
+            await service.UpdateStoreMqttStatusByMqttNameAsync("ledstore",
+                new UpdateStoreMqttStatusDto { is_mqtt_connected_store = true, ledstore_version_store = "1.3.0", ledstore_platform_store = "esp32" }, CancellationToken.None);
+
+            var store = await context.Stores.SingleAsync();
+            Assert.Equal("1.3.0", store.ledstore_version_store);
+            Assert.Equal("esp32", store.ledstore_platform_store);
+        }
+
+        [Fact]
+        public async Task UpdateStoreMqttStatus_ShouldKeepLastKnownVersion_WhenStoreGoesOffline()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            var existing = BuildStore("a", "ledstore");
+            existing.is_mqtt_connected_store = true;
+            existing.ledstore_version_store = "1.3.0";
+            existing.ledstore_platform_store = "esp32";
+            context.Stores.Add(existing);
+            await context.SaveChangesAsync();
+            var service = CreateService(context);
+
+            // The Last Will ("offline") carries no version: empty values must not erase the known ones.
+            await service.UpdateStoreMqttStatusByMqttNameAsync("ledstore",
+                new UpdateStoreMqttStatusDto { is_mqtt_connected_store = false, ledstore_version_store = "", ledstore_platform_store = null }, CancellationToken.None);
+
+            var store = await context.Stores.SingleAsync();
+            Assert.False(store.is_mqtt_connected_store);
+            Assert.Equal("1.3.0", store.ledstore_version_store);
+            Assert.Equal("esp32", store.ledstore_platform_store);
+        }
+
+        [Fact]
+        public async Task UpdateStoreMqttStatus_ShouldClosePendingUpdate_WhenRequestedVersionIsReported()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            var existing = BuildStore("a", "ledstore");
+            existing.ledstore_version_store = "1.2.0";
+            existing.ota_version_store = "1.3.0";
+            existing.ota_code_hash_store = new string('c', 64);
+            existing.ota_expires_at_store = DateTime.UtcNow.AddMinutes(5);
+            context.Stores.Add(existing);
+            await context.SaveChangesAsync();
+            var service = CreateService(context);
+
+            await service.UpdateStoreMqttStatusByMqttNameAsync("ledstore",
+                new UpdateStoreMqttStatusDto { is_mqtt_connected_store = true, ledstore_version_store = "1.3.0", ledstore_platform_store = "esp32" }, CancellationToken.None);
+
+            var store = await context.Stores.SingleAsync();
+            Assert.Null(store.ota_version_store);
+            Assert.Null(store.ota_code_hash_store);
+            Assert.Null(store.ota_expires_at_store);
+        }
+
+        [Fact]
+        public async Task UpdateStoreMqttStatus_ShouldKeepPendingUpdate_WhenOtherVersionIsReported()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            var existing = BuildStore("a", "ledstore");
+            existing.ota_version_store = "1.3.0";
+            existing.ota_code_hash_store = new string('c', 64);
+            existing.ota_expires_at_store = DateTime.UtcNow.AddMinutes(5);
+            context.Stores.Add(existing);
+            await context.SaveChangesAsync();
+            var service = CreateService(context);
+
+            await service.UpdateStoreMqttStatusByMqttNameAsync("ledstore",
+                new UpdateStoreMqttStatusDto { is_mqtt_connected_store = true, ledstore_version_store = "1.2.0" }, CancellationToken.None);
+
+            var store = await context.Stores.SingleAsync();
+            Assert.Equal("1.3.0", store.ota_version_store);
+            Assert.NotNull(store.ota_code_hash_store);
+        }
+
+        [Fact]
         public async Task UpdateStoreMqttStatus_ShouldReturnZero_WhenNoStoreMatches()
         {
             using var context = new ApplicationDbContext(_dbContextOptions);

@@ -1,0 +1,12 @@
+{
+	"Title": "Firmwares ledstore",
+	"Description": "Versions compilées du firmware ledstore stockées sur le serveur. Un store peut être mis à jour à distance vers n'importe quelle version disponible pour sa carte.",
+	"Add": "Ajouter un firmware",
+	"FilterVersion": "Version",
+	"FilterPlatform": "Carte",
+	"Version": "Version",
+	"Platform": "Carte",
+	"Size": "Taille (octets)",
+	"Sha256": "SHA-256",
+	"CreatedAt": "Ajouté le"
+}

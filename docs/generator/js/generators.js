@@ -703,6 +703,13 @@ function generateApiAppsettings(config) {
         "AllowedImageMimeTypes": config.fileValidation.allowedImageMimeTypes,
         "AllowedDocumentMimeTypes": config.fileValidation.allowedDocumentMimeTypes
     };
+    settings.FileValidation.MaxFirmwareSizeMB = 4;
+    // Remote ledstore firmware update: the ledstore downloads the binary from this URL (the public URL of the API)
+    // within OtaWindowSeconds of the update command.
+    settings.Ledstore = {
+        "OtaWindowSeconds": 600,
+        "PublicApiUrl": config.apiUrlObj.toString().replace(/\/+$/, '')
+    };
     settings.FileValidation.MaxAudioSizeMB = config.fileValidation.maxAudioSizeMB;
     settings.FileValidation.AllowedAudioMimeTypes = config.fileValidation.allowedAudioMimeTypes;
 
@@ -1232,7 +1239,7 @@ allow_anonymous false
 // Generate Mosquitto ACL file.
 // Each store (ESP) authenticates with its mqtt_name_store as username (the API only accepts [A-Za-z0-9._-] there,
 // so "%u" can never contain a wildcard or a topic separator). A store can therefore only:
-//   - subscribe to its own electrostore/<name>/leds
+//   - subscribe to its own electrostore/<name>/leds and electrostore/<name>/update (firmware update commands)
 //   - publish to its own electrostore/<name>/status (including its Last Will)
 // It cannot read other stores' topics, subscribe to "#" / "$SYS/#" or publish anywhere else.
 // The service account (API + Worker) is limited to what the services actually do.
@@ -1240,10 +1247,12 @@ function generateMosquittoAcl(config) {
     return `# Service account used by electrostoreAPI (publishes LED commands) and electrostoreWORKER (reads store status)
 user ${config.mqtt.user}
 topic write electrostore/+/leds
+topic write electrostore/+/update
 topic read electrostore/+/status
 
 # Store accounts (ESP): username == mqtt_name_store
 pattern read electrostore/%u/leds
+pattern read electrostore/%u/update
 pattern write electrostore/%u/status
 `;
 }

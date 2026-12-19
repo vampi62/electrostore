@@ -45,6 +45,7 @@ private:
     String topicBase;    // "electrostore/<topic>"
     String ledsTopic;    // "electrostore/<topic>/leds"
     String statusTopic;  // "electrostore/<topic>/status"
+    String updateTopic;  // "electrostore/<topic>/update" (firmware update commands)
     String sessionName;  // "<prefix><MAC>"
     unsigned long   _lastReconnectAttempt;
 
@@ -76,6 +77,15 @@ public:
     bool publish(const String& subtopic, const String& payload, bool retained = false);
 
     bool isConnected();
+
+    // Used by the firmware updater (HTTPS download reuses the MQTT trust anchor and NTP settings).
+    // PEM of the CA to validate the update server: custom CA if one was saved, else the built-in default root.
+    const char* getCaPem() const;
+    // Starts SNTP if needed and waits (blocking) until the clock is valid or the timeout expires.
+    bool waitForTimeSync(unsigned long timeoutMs);
+    // Closes the MQTT session cleanly to free memory before a TLS firmware download (the loop reconnects afterwards).
+    void disconnectForUpdate();
+
     void setCallback(MessageCallback cb);
 
     void saveCredentials(const String& server, int port,
