@@ -188,6 +188,7 @@ const createSchema = () => {
 		.required(t("store.NameRequired"));
 	shape.mqtt_name_store = Yup.string()
 		.max(configsStore.getConfigNumber("max_length_name"), t("store.MQTTNameMaxLength", { count: configsStore.getConfigNumber("max_length_name") }))
+		.matches(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, t("store.MQTTNameFormat"))
 		.required(t("store.MQTTNameRequired"));
 	shape.xlength_store = Yup.number()
 		.min(1, t("store.XLengthMin"))

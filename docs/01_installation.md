@@ -76,11 +76,34 @@ When disabled, configure external database:
 **Include Mosquitto in Docker**  
 Enable to deploy a containerized MQTT broker for ESP module communication. The broker will be automatically configured with secure default values.
 
+The generated `mosquitto.acl` file restricts every store (ESP) account to its own topics: a store can only read `electrostore/<mqtt_name_store>/leds` and write `electrostore/<mqtt_name_store>/status`. It cannot subscribe to `#`, read the other stores' topics or publish anywhere else. The service account used by the API and the Worker is limited to publishing `electrostore/+/leds` and reading `electrostore/+/status`.
+
+TLS is optional and only matters when MQTT leaves your local network:
+- **Without Traefik/TLS**: Mosquitto listens in plain text on port `1883`. Keep it on your local network.
+- **With Traefik + TLS**: the generator adds a Traefik TCP router (`HostSNI`) on the **MQTT TCP entrypoint** (default `mqtts`) using the same cert resolver as the web services. Traefik terminates TLS and the certificate is obtained and renewed automatically, so nothing has to be uploaded on the ESP. Port `1883` is then no longer published on the host. You must:
+  1. declare the TCP entrypoint in Traefik's static configuration, e.g. `--entrypoints.mqtts.address=:8883`,
+  2. create a DNS record for the **public MQTT domain** (default `mqtt.<frontend domain>`),
+  3. enable TLS in the ESP MQTT settings and use that domain and port `8883` (see [LedStorage](02_storeLed.md)).
+
 When disabled, configure external MQTT broker:
 - **Host**: MQTT broker address
-- **Port**: MQTT broker port (default: `1883`)
+- **Port**: MQTT broker port (default: `1883`, `8883` for TLS)
 - **User**: MQTT username
 - **Password**: MQTT password
+- **Use TLS**: enable when the API/Worker reach the broker through an untrusted network (for example the Traefik TCP/TLS router above, when the API and the broker are not on the same Docker network). The server certificate is verified against the system trust store.
+
+> **Upgrading an existing installation:** your current `mosquitto.conf` has no ACL, so every authenticated account can still read and write every topic. To enable the restriction, generate `mosquitto.acl` with the generator (or copy the rules below), place it in `config/mosquitto/`, add `acl_file /mosquitto/config/mosquitto.acl` to `mosquitto.conf`, mount it in the `mqtt` service (`./config/mosquitto/mosquitto.acl:/mosquitto/config/mosquitto.acl:ro`) and restart Mosquitto. Also make sure `Jwt:Key` has at least 32 characters, and rename stores whose MQTT name contains characters other than letters, digits, `.`, `_` and `-` (the API now rejects them).
+
+> For an external broker you manage yourself, apply the same rules in its configuration (`acl_file`):
+> ```
+> user <service-user>
+> topic write electrostore/+/leds
+> topic read electrostore/+/status
+>
+> pattern read electrostore/%u/leds
+> pattern write electrostore/%u/status
+> ```
+> The username of a store account is its **MQTT name** (`mqtt_name_store`), which may only contain letters, digits, `.`, `_` and `-`.
 
 ### File Storage (S3)
 
@@ -142,7 +165,7 @@ Configure:
 ### JWT Configuration
 
 Configure JSON Web Token authentication:
-- **JWT Secret Key**: Random secret key (click "Generate" for a secure key)
+- **JWT Secret Key**: Random secret key of **at least 32 characters** (click "Generate" for a secure key). The API refuses to start with a shorter key
 - **Issuer**: Token issuer identifier (default: `ElectroStoreAPI`)
 - **Audience**: Token audience identifier (default: `ElectroStoreClient`)
 - **Validity Duration**: Token validity in days (default: `1`)
@@ -184,6 +207,7 @@ The generator creates:
 - **config/garage/garage.toml**: Garage S3 configuration (if enabled)
 - **config/mosquitto/mosquitto.conf**: Mosquitto MQTT configuration (if enabled)
 - **config/mosquitto/mosquitto.passwd**: Mosquitto password file (if enabled)
+- **config/mosquitto/mosquitto.acl**: Mosquitto access control list, limits each store to its own topics (if enabled)
 
 ## Deployment
 

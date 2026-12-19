@@ -3,6 +3,7 @@ using Docker.DotNet;
 using Docker.DotNet.Models;
 using ElectrostoreWORKER.Kafka.Messages;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ElectrostoreWORKER.Kafka.Consumers;
 
@@ -19,6 +20,10 @@ public class KafkaMqttUserConsumer : BackgroundService
     private readonly IDockerClient _dockerClient;
     private readonly string _mosquittoContainerName;
     private const string PasswdFilePath = "/mosquitto/config/mosquitto.passwd";
+    // The username is also used as the "%u" substitution in the Mosquitto ACL (electrostore/%u/leds), so it must not
+    // contain MQTT wildcards, topic separators, ":" (passwd file separator) or anything else than this safe set.
+    // Same rule as the API (MqttNaming.NamePattern).
+    private static readonly Regex SafeUserRegex = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled);
 
     public KafkaMqttUserConsumer(
         IConfiguration configuration,
@@ -171,7 +176,7 @@ public class KafkaMqttUserConsumer : BackgroundService
         if (msg.delete ?? false)
         {
             _logger.LogInformation("Deleting MQTT user: {User}", msg.user);
-            await ExecuteCommandInMosquittoAsync($"mosquitto_passwd -D {PasswdFilePath} {msg.user}", ct);
+            await ExecuteCommandInMosquittoAsync(["mosquitto_passwd", "-D", PasswdFilePath, msg.user ?? string.Empty], ct);
         }
         else
         {
@@ -180,20 +185,27 @@ public class KafkaMqttUserConsumer : BackgroundService
                 _logger.LogWarning("Invalid MQTT user message: missing user or password");
                 return false;
             }
+            if (!SafeUserRegex.IsMatch(msg.user))
+            {
+                _logger.LogWarning("Invalid MQTT user message: user name contains forbidden characters");
+                return false;
+            }
             if (!string.IsNullOrWhiteSpace(msg.old_user) && msg.old_user != msg.user)
             {
                 _logger.LogInformation("Renaming MQTT user: {OldUser} → {NewUser}", msg.old_user, msg.user);
-                await ExecuteCommandInMosquittoAsync($"mosquitto_passwd -D {PasswdFilePath} {msg.old_user}", ct);
+                await ExecuteCommandInMosquittoAsync(["mosquitto_passwd", "-D", PasswdFilePath, msg.old_user], ct);
             }
             _logger.LogInformation("Adding/updating MQTT user: {User}", msg.user);
-            await ExecuteCommandInMosquittoAsync($"mosquitto_passwd -b {PasswdFilePath} {msg.user} {msg.password}", ct);
+            await ExecuteCommandInMosquittoAsync(["mosquitto_passwd", "-b", PasswdFilePath, msg.user, msg.password], ct);
         }
         _logger.LogInformation("Reloading Mosquitto configuration");
-        await ExecuteCommandInMosquittoAsync("kill -HUP 1", ct);
+        await ExecuteCommandInMosquittoAsync(["kill", "-HUP", "1"], ct);
         return true;
     }
 
-    private async Task<bool> ExecuteCommandInMosquittoAsync(string command, CancellationToken ct)
+    // The command is passed as an argument vector and executed directly (no "sh -c"), so user supplied values
+    // (store name, password) can never be interpreted by a shell.
+    private async Task<bool> ExecuteCommandInMosquittoAsync(string[] command, CancellationToken ct)
     {
         var containers = await _dockerClient.Containers.ListContainersAsync(new ContainersListParameters { All = true }, ct);
         var mosquittoContainer = containers.FirstOrDefault(c => c.Names.Any(n => n.TrimStart('/').Equals(_mosquittoContainerName, StringComparison.OrdinalIgnoreCase)));
@@ -208,7 +220,7 @@ public class KafkaMqttUserConsumer : BackgroundService
             {
                 AttachStdout = true,
                 AttachStderr = true,
-                Cmd = ["sh", "-c", command]
+                Cmd = command
             }, ct);
             await _dockerClient.Exec.StartContainerExecAsync(execCreateResponse.ID, ct);
             return true;

@@ -56,7 +56,9 @@ function collectConfig(formData) {
     if (config.useMQTT) {
         config.mqtt = {
             user: formData.get('mqttUser') || 'electrostore_mqtt',
-            password: formData.get('mqttPassword') || generateRandomPassword(32)
+            password: formData.get('mqttPassword') || generateRandomPassword(32),
+            publicHost: (formData.get('mqttPublicHost') || '').trim(),
+            traefikEntrypoint: formData.get('mqttTraefikEntrypoint') || 'mqtts'
         };
     } else {
         config.mqttExternal = {
@@ -64,6 +66,7 @@ function collectConfig(formData) {
             port: formData.get('mqttExternalPort') || '1883',
             user: formData.get('mqttExternalUser'),
             password: formData.get('mqttExternalPassword'),
+            tls: document.getElementById('mqttExternalTls') ? document.getElementById('mqttExternalTls').checked : false,
             containerName: formData.get('mqttExternalContainerName') || 'mosquitto'
         };
     }

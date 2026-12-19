@@ -99,25 +99,59 @@ bool StorageManager::loadAuth(String& user, String& password) {
 // MQTT Config
 // ---------------------------------------------------------------------------
 
-bool StorageManager::saveMQTTConfig(const String& server, int port, const String& user, const String& password, const String& topic) {
-    StaticJsonDocument<512> doc;
+bool StorageManager::saveMQTTConfig(const String& server, int port, const String& user, const String& password, const String& topic, bool tls, const String& ntpServer) {
+    StaticJsonDocument<768> doc;
     doc["server"]   = server;
     doc["port"]     = port;
     doc["user"]     = user;
     doc["password"] = password;
     doc["topic"]    = topic;
+    doc["tls"]      = tls;
+    doc["ntp"]      = ntpServer;
     bool ok = saveJson(MQTT_CONFIG_FILE, doc);
     if (ok) Logger::info("MQTT configuration saved");
     return ok;
 }
 
-bool StorageManager::loadMQTTConfig(String& server, int& port, String& user, String& password, String& topic) {
-    StaticJsonDocument<512> doc;
+bool StorageManager::loadMQTTConfig(String& server, int& port, String& user, String& password, String& topic, bool& tls, String& ntpServer) {
+    StaticJsonDocument<768> doc;
     if (!loadJson(MQTT_CONFIG_FILE, doc)) return false;
     server   = doc["server"].as<String>();
     port     = doc["port"].as<int>();
     user     = doc["user"].as<String>();
     password = doc["password"].as<String>();
     topic    = doc["topic"].as<String>();
+    tls      = doc["tls"] | false; // files saved by older firmware have no "tls" key: plain MQTT
+    ntpServer = doc["ntp"] | "";   // empty = NTP server from DHCP, else the default ones
     return !server.isEmpty();
+}
+
+bool StorageManager::saveMQTTCa(const String& caPem) {
+    if (caPem.isEmpty()) {
+        if (LittleFS.exists(MQTT_CA_FILE)) LittleFS.remove(MQTT_CA_FILE);
+        return true;
+    }
+    File file = LittleFS.open(MQTT_CA_FILE, "w");
+    if (!file) {
+        Logger::error("Error opening file: " MQTT_CA_FILE);
+        return false;
+    }
+    size_t written = file.print(caPem);
+    file.close();
+    if (written != caPem.length()) {
+        Logger::error("Error writing MQTT CA certificate");
+        return false;
+    }
+    Logger::info("MQTT CA certificate saved");
+    return true;
+}
+
+bool StorageManager::loadMQTTCa(String& caPem) {
+    caPem = "";
+    if (!LittleFS.exists(MQTT_CA_FILE)) return false;
+    File file = LittleFS.open(MQTT_CA_FILE, "r");
+    if (!file) return false;
+    caPem = file.readString();
+    file.close();
+    return !caPem.isEmpty();
 }

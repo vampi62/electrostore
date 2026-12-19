@@ -338,6 +338,58 @@ public class KafkaMqttUserConsumerTests
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData("a; rm -rf /")]
+    [InlineData("$(id)")]
+    [InlineData("a b")]
+    [InlineData("a/b")]
+    [InlineData("a+b")]
+    [InlineData("a#")]
+    [InlineData("a:b")]
+    [InlineData("-D")]
+    [InlineData(".hidden")]
+    public async Task DispatchAsync_ShouldReject_WhenUserNameContainsForbiddenCharacters(string user)
+    {
+        // Arrange
+        SetupMosquittoContainerFound();
+        SetupExecSucceeds();
+        var consumer = CreateConsumer();
+        var message = new MqttUserMessage { user = user, password = "secret", delete = false };
+
+        // Act
+        var dispatched = await DispatchAsync(consumer, message);
+
+        // Assert
+        Assert.False(dispatched);
+        _execOperations.Verify(e => e.ExecCreateContainerAsync(
+            It.IsAny<string>(), It.IsAny<ContainerExecCreateParameters>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DispatchAsync_ShouldPassUserAndPasswordAsSeparateArguments_WithoutShell()
+    {
+        // Arrange
+        SetupMosquittoContainerFound();
+        SetupExecSucceeds();
+        var consumer = CreateConsumer();
+        var password = "p@ss word;$(id)'\"";
+        var message = new MqttUserMessage { user = "store-1.a_b", password = password, delete = false };
+
+        // Act
+        var dispatched = await DispatchAsync(consumer, message);
+
+        // Assert
+        Assert.True(dispatched);
+        _execOperations.Verify(e => e.ExecCreateContainerAsync(
+            MosquittoContainerId,
+            It.Is<ContainerExecCreateParameters>(p => p.Cmd!.SequenceEqual(new[] { "mosquitto_passwd", "-b", "/mosquitto/config/mosquitto.passwd", "store-1.a_b", password })),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _execOperations.Verify(e => e.ExecCreateContainerAsync(
+            MosquittoContainerId,
+            It.Is<ContainerExecCreateParameters>(p => p.Cmd!.Contains("sh")),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task DispatchAsync_ShouldAddUserAndReload_WhenNoOldUserProvided()
     {

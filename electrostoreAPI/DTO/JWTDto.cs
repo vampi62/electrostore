@@ -22,6 +22,18 @@ public record LoginResponse
 
 public class JwtSettings
 {
+    public const int MinKeyLengthBytes = 32;
+
+    public byte[] GetSigningKey()
+    {
+        var keyBytes = System.Text.Encoding.ASCII.GetBytes(Key ?? string.Empty);
+        if (keyBytes.Length < MinKeyLengthBytes)
+        {
+            throw new InvalidOperationException($"Jwt:Key must be at least {MinKeyLengthBytes} bytes long (current: {keyBytes.Length}). Generate a longer random key.");
+        }
+        return keyBytes;
+    }
+
     public required string Key { get; set; }
     public required string Issuer { get; set; }
     public required string Audience { get; set; }

@@ -66,33 +66,80 @@ jobs:
 
       - name: Show changelog
         if: ${{ steps.changelog.outputs.changelog != '' }}
+        env:
+          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
+        run: echo "$CHANGELOG"
+
+      - name: Download ledstore firmwares
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ledstore-*-firmware
+          path: firmware-artifacts
+
+      - name: Prepare firmware assets
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          cat << "EOF"
-          ${{ steps.changelog.outputs.changelog }}
-          EOF
+          mkdir -p release-assets
+          for f in firmware-artifacts/ledstore-*-firmware/firmware.bin; do
+            [ -e "$f" ] || continue
+            env_name=$(basename "$(dirname "$f")")
+            env_name=${env_name#ledstore-}
+            env_name=${env_name%-firmware}
+            cp "$f" "release-assets/ledstore-${env_name}-${VERSION}.bin"
+          done
+          ls -la release-assets
 
-      - name: Create First Release
-        if: ${{ steps.previous_tag.outputs.previous_tag == 'none' }}
+      - name: Build release body
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS_TAG: ${{ steps.previous_tag.outputs.previous_tag }}
+          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          REPO_LC="${REPOSITORY,,}"
+          REPO_NAME="${REPOSITORY#*/}"
+          PAGES="https://${OWNER}.github.io/${REPO_NAME}"
+          {
+            if [ "$PREVIOUS_TAG" == "none" ]; then
+              echo "Première release : ${VERSION}."
+            else
+              echo "$CHANGELOG"
+            fi
+            echo
+            echo "## Docker images"
+            echo
+            docker buildx bake -f ./build.hcl --print \
+              | jq -r '.group.default.targets[]' \
+              | while read -r target; do
+                  echo "- \`docker pull ghcr.io/${REPO_LC}/${target}:${VERSION}\`"
+                done
+            echo
+            echo "## Ledstore firmwares"
+            echo
+            for f in release-assets/*.bin; do
+              [ -e "$f" ] || continue
+              echo "- \`$(basename "$f")\`"
+            done
+            echo
+            echo "## Documentation"
+            echo
+            echo "- [Documentation](https://github.com/${REPOSITORY}/tree/${VERSION}/docs)"
+            echo "- [Configurator](${PAGES}/docs/generator/index.html)"
+          } > release-body.md
+          cat release-body.md
+
+      - name: Create Release
         uses: ncipollo/release-action@v1.21.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           token: ${{ github.token }}
-          body: "Première release : ${{ inputs.version }}."
-          draft: false
-          prerelease: false
-          generateReleaseNotes: true
-          tag: ${{ inputs.version }}
-          name: Release ${{ inputs.version }}
-
-      - name: Create Release with Changelog
-        if: ${{ steps.previous_tag.outputs.previous_tag != 'none' }}
-        uses: ncipollo/release-action@v1.21.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          token: ${{ github.token }}
-          body: ${{ steps.changelog.outputs.changelog }}
+          bodyFile: release-body.md
+          artifacts: release-assets/*.bin
           draft: false
           prerelease: false
           generateReleaseNotes: true

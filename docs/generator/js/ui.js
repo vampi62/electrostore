@@ -397,6 +397,7 @@ function generateFiles() {
     const garageConfig = config.enableS3 && config.useS3 ? generateGarageConfig(config) : null;
     const mosquittoConfig = config.useMQTT ? generateMosquittoConfig(config) : null;
     const mosquittoPasswd = config.useMQTT ? generateMosquittoPasswd(config) : null;
+    const mosquittoAcl = config.useMQTT ? generateMosquittoAcl(config) : null;
     
     const isLegacy = isLegacyVersion(config.appVersion);
     
@@ -439,14 +440,18 @@ function generateFiles() {
     // Show or hide mosquitto files
     const mosquittoConfigSection = document.getElementById('mosquittoConfigSection');
     const mosquittoPasswdSection = document.getElementById('mosquittoPasswdSection');
+    const mosquittoAclSection = document.getElementById('mosquittoAclSection');
     if (mosquittoConfig) {
         document.getElementById('mosquittoConfigFile').textContent = mosquittoConfig;
         document.getElementById('mosquittoPasswdFile').textContent = mosquittoPasswd;
+        document.getElementById('mosquittoAclFile').textContent = mosquittoAcl;
         mosquittoConfigSection.classList.remove('hidden');
         mosquittoPasswdSection.classList.remove('hidden');
+        mosquittoAclSection.classList.remove('hidden');
     } else {
         mosquittoConfigSection.classList.add('hidden');
         mosquittoPasswdSection.classList.add('hidden');
+        mosquittoAclSection.classList.add('hidden');
     }
     
     document.getElementById('appUrl').textContent = config.frontUrlObj.toString();

@@ -88,7 +88,7 @@ public partial class Program
             Issuer = "default_issuer_value",
             Audience = "default_audience_value"
         };
-        var key = Encoding.ASCII.GetBytes(jwtSettings.Key);
+        var key = jwtSettings.GetSigningKey();
 
         AddScopes(builder);
 
@@ -381,12 +381,21 @@ public partial class Program
             var factory = new MqttClientFactory();
             return factory.CreateMqttClient();
         });
-        builder.Services.AddSingleton(sp => new MqttClientOptionsBuilder()
-            .WithClientId(builder.Configuration.GetSection("MQTT:ClientId").Value)
-            .WithTcpServer(builder.Configuration.GetSection("MQTT:Server").Value, builder.Configuration.GetSection("MQTT:Port").Get<int>())
-            .WithCredentials(builder.Configuration.GetSection("MQTT:Username").Value, builder.Configuration.GetSection("MQTT:Password").Value)
-            .WithCleanSession()
-            .Build());
+        builder.Services.AddSingleton(sp =>
+        {
+            var mqttOptionsBuilder = new MqttClientOptionsBuilder()
+                .WithClientId(builder.Configuration.GetSection("MQTT:ClientId").Value)
+                .WithTcpServer(builder.Configuration.GetSection("MQTT:Server").Value, builder.Configuration.GetSection("MQTT:Port").Get<int>())
+                .WithCredentials(builder.Configuration.GetSection("MQTT:Username").Value, builder.Configuration.GetSection("MQTT:Password").Value)
+                .WithCleanSession();
+            // Optional: TLS is only needed when the broker is reached through an untrusted network
+            // (e.g. behind a Traefik TCP/TLS router). The server certificate is validated against the system store.
+            if (builder.Configuration.GetSection("MQTT:Tls").Get<bool>())
+            {
+                mqttOptionsBuilder.WithTlsOptions(o => o.UseTls());
+            }
+            return mqttOptionsBuilder.Build();
+        });
         if (builder.Configuration.GetSection("S3:Enable").Get<bool>())
         {
             builder.Services.AddSingleton<IMinioClient>(sp =>

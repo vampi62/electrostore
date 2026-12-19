@@ -358,6 +358,16 @@ void WebServer::handleSaveOTA(AsyncWebServerRequest *request) {
     request->send(200, "application/json", out);
 }
 
+// Empty (automatic) or a hostname / IP address. Also prevents HTML injection when the value is shown again.
+static bool isValidNtpServer(const String& value) {
+    if (value.length() > MQTT_NTP_MAX_LENGTH) return false;
+    for (unsigned int i = 0; i < value.length(); i++) {
+        const char c = value[i];
+        if (!isalnum((unsigned char)c) && c != '.' && c != '-' && c != ':') return false;
+    }
+    return true;
+}
+
 void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
     bool   connected = mqttManager->isConnected();
     String server    = mqttManager->getServer();
@@ -365,6 +375,9 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
     String user      = mqttManager->getUser();
     bool   hasPwd    = mqttManager->hasPassword();
     String topic     = mqttManager->getRawTopic();
+    bool   tls       = mqttManager->getTls();
+    String ca        = mqttManager->getCa();
+    String ntp       = mqttManager->getNtpServer();
     String badge = connected
         ? "<span class='badge badge-ok'>Connected</span>"
         : "<span class='badge badge-err'>Disconnected</span>";
@@ -378,7 +391,16 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
         "<div class='fg'><label>Server</label>"
         "<input type='text' id='ms' value='" + server + "' maxlength='100' placeholder='192.168.x.x or hostname'></div>"
         "<div class='fg'><label>Port</label>"
-        "<input type='number' id='mp' value='" + String(port > 0 ? port : 1883) + "' min='1' max='65535'></div>"
+        "<input type='number' id='mp' value='" + String(port > 0 ? port : (tls ? MQTT_DEFAULT_TLS_PORT : MQTT_DEFAULT_PORT)) + "' min='1' max='65535'></div>"
+        "<div class='fg'><label><input type='checkbox' id='mtls' onchange='tglTls()'" + String(tls ? " checked" : "") + "> Use TLS (encrypted connection)</label>"
+        "<small>Optional. Enable it when the broker is reached through a reverse proxy that terminates TLS "
+        "(e.g. Traefik with Let&#39;s Encrypt, port 8883): no certificate upload is needed. "
+        "The server name must match the certificate, so use a hostname (not an IP address).</small></div>"
+        "<div id='tlsBox'><div class='fg'><label>NTP server <small>(optional)</small></label>"
+        "<input type='text' id='mntp' value='" + ntp + "' maxlength='" + String(MQTT_NTP_MAX_LENGTH) + "' placeholder='Empty: from DHCP, else " MQTT_NTP_SERVER_1 "'>"
+        "<small>Used to set the clock, needed to check the certificate.</small></div>"
+        "<div class='fg'><label>Custom CA certificate (PEM) <small>(optional)</small></label>"
+        "<textarea id='mca' rows='6' maxlength='" + String(MQTT_CA_MAX_LENGTH) + "' placeholder='Leave empty to trust the Let&#39;s Encrypt root (ISRG Root X1)'>" + ca + "</textarea></div></div>"
         "<div class='fg'><label>User</label>"
         "<input type='text' id='mu' value='" + user + "' maxlength='50'></div>"
         "<div class='fg'>";
@@ -400,11 +422,20 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
         "<script src='/common.js'></script><script>"
         "function tglPwd(){var f=document.getElementById('mpwd');"
         "f.disabled=!document.getElementById('chgPwd').checked;if(f.disabled)f.value='';}"
+        "function tglTls(){var on=document.getElementById('mtls').checked;"
+        "document.getElementById('tlsBox').style.display=on?'block':'none';"
+        "var p=document.getElementById('mp');"
+        "if(on&&p.value=='" + String(MQTT_DEFAULT_PORT) + "')p.value='" + String(MQTT_DEFAULT_TLS_PORT) + "';"
+        "else if(!on&&p.value=='" + String(MQTT_DEFAULT_TLS_PORT) + "')p.value='" + String(MQTT_DEFAULT_PORT) + "';}"
+        "tglTls();"
         "function save(){"
         "var d={server:document.getElementById('ms').value,"
         "port:document.getElementById('mp').value,"
         "user:document.getElementById('mu').value,"
-        "topic:document.getElementById('mt').value};";
+        "topic:document.getElementById('mt').value,"
+        "tls:document.getElementById('mtls').checked?'1':'0',"
+        "ca:document.getElementById('mca').value,"
+        "ntp:document.getElementById('mntp').value};";
     if (hasPwd) {
         html +=
             "var chg=document.getElementById('chgPwd')&&document.getElementById('chgPwd').checked;"
@@ -428,6 +459,18 @@ void WebServer::handleSaveMQTT(AsyncWebServerRequest *request) {
     int    port   = request->getParam("port",   true)->value().toInt();
     String user   = request->hasParam("user",  true) ? request->getParam("user",  true)->value() : "";
     String topic  = request->getParam("topic", true)->value();
+    bool   tls    = request->hasParam("tls", true) && request->getParam("tls", true)->value() == "1";
+    String ca     = request->hasParam("ca",  true) ? request->getParam("ca",  true)->value() : "";
+    ca.trim();
+    String ntp    = request->hasParam("ntp", true) ? request->getParam("ntp", true)->value() : "";
+    ntp.trim();
+    if (!isValidNtpServer(ntp)) {
+        request->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Invalid NTP server (hostname or IP address)\"}");
+        return;
+    }
+    if (!tls) {
+        ca = ""; // the CA is only meaningful with TLS
+    }
     if (server.isEmpty()) {
         request->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Invalid server\"}");
         return;
@@ -440,6 +483,10 @@ void WebServer::handleSaveMQTT(AsyncWebServerRequest *request) {
         request->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Invalid topic\"}");
         return;
     }
+    if (!ca.isEmpty() && (ca.length() > MQTT_CA_MAX_LENGTH || ca.indexOf("-----BEGIN CERTIFICATE-----") < 0)) {
+        request->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Invalid CA certificate (PEM, max " + String(MQTT_CA_MAX_LENGTH) + " bytes)\"}");
+        return;
+    }
     // If changePassword=1, use the new password; otherwise keep the existing one from storage
     String password;
     bool changePassword = request->hasParam("changePassword", true) &&
@@ -447,16 +494,18 @@ void WebServer::handleSaveMQTT(AsyncWebServerRequest *request) {
     if (changePassword) {
         password = request->hasParam("password", true) ? request->getParam("password", true)->value() : "";
     } else {
-        String _s, _u, _t; int _p;
-        StorageManager::loadMQTTConfig(_s, _p, _u, password, _t);
+        String _s, _u, _t, _ntp; int _p; bool _tls;
+        StorageManager::loadMQTTConfig(_s, _p, _u, password, _t, _tls, _ntp);
     }
-    mqttManager->saveCredentials(server, port, user, password, topic);
-    bool ok = mqttManager->connectToMQTT(server, port, user, password, topic, MQTT_CLIENT_PREFIX);
-    StaticJsonDocument<160> doc;
+    mqttManager->saveCredentials(server, port, user, password, topic, tls, ca, ntp);
+    // A TLS handshake can take several seconds (and needs NTP): do not block the web server task with it,
+    // the periodic reconnection in handleConnection() establishes the connection.
+    bool ok = !tls && mqttManager->connectToMQTT(server, port, user, password, topic, MQTT_CLIENT_PREFIX);
+    StaticJsonDocument<192> doc;
     doc["status"] = "ok";
     doc["msg"] = ok
         ? ("MQTT connected to " + server + ":" + String(port))
-        : ("Credentials saved. Auto-reconnecting in " + String(MQTT_RECONNECT_INTERVAL / 1000) + "s");
+        : ("Credentials saved. Auto-reconnecting in " + String(MQTT_RECONNECT_INTERVAL / 1000) + "s" + (tls ? " (TLS)" : ""));
     String out; serializeJson(doc, out);
     request->send(200, "application/json", out);
 }
@@ -477,7 +526,8 @@ a:hover{text-decoration:underline}
 .card{max-width:400px;margin:15px auto;background:#fff;padding:20px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 .fg{margin-bottom:14px}
 label{display:block;margin-bottom:4px;font-weight:bold;font-size:14px}
-input[type=text],input[type=password],input[type=number]{width:calc(100% - 18px);padding:8px;border:1px solid #ccc;border-radius:4px;font-size:14px}
+input[type=text],input[type=password],input[type=number],textarea{width:calc(100% - 18px);padding:8px;border:1px solid #ccc;border-radius:4px;font-size:14px}
+textarea{font-family:monospace;font-size:12px}
 input[type=checkbox]{margin-right:6px}
 button{width:100%;padding:10px;background:#4CAF50;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:15px;margin-top:6px}
 button:hover{background:#45a049}

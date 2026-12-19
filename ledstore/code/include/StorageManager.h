@@ -14,8 +14,11 @@ public:
     static bool loadConfig(String& ssid, String& password);
     static bool saveAuth(const String& user, const String& password);
     static bool loadAuth(String& user, String& password);
-    static bool saveMQTTConfig(const String& server, int port, const String& user, const String& password, const String& topic);
-    static bool loadMQTTConfig(String& server, int& port, String& user, String& password, String& topic);
+    static bool saveMQTTConfig(const String& server, int port, const String& user, const String& password, const String& topic, bool tls, const String& ntpServer);
+    static bool loadMQTTConfig(String& server, int& port, String& user, String& password, String& topic, bool& tls, String& ntpServer);
+    // Optional custom CA certificate (PEM) used to verify the broker when TLS is enabled. Empty = built-in default root.
+    static bool saveMQTTCa(const String& caPem);
+    static bool loadMQTTCa(String& caPem);
 };
 
 #endif

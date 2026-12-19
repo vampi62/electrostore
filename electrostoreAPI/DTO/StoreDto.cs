@@ -54,6 +54,7 @@ public record CreateStoreDto
 
     [Required(ErrorMessage = "{0} is required.")]
     [MaxLength(FieldLengths.MaxNameLength, ErrorMessage = "{0} cannot exceed {1} characters.")]
+    [RegularExpression(MqttNaming.NamePattern, ErrorMessage = MqttNaming.NameErrorMessage)]
     public required string mqtt_name_store { get; init; }
 
     public int? id_zone { get; init; }
@@ -88,6 +89,7 @@ public record UpdateStoreDto
 
     [MaxLength(FieldLengths.MaxNameLength, ErrorMessage = "{0} cannot exceed {1} characters.")]
     [OptionalNotEmpty(ErrorMessage = "{0} cannot be empty or whitespace.")]
+    [RegularExpression(MqttNaming.NamePattern, ErrorMessage = MqttNaming.NameErrorMessage)]
     public string? mqtt_name_store { get; init; }
 
     public bool? reset_mqtt_password_store { get; init; }

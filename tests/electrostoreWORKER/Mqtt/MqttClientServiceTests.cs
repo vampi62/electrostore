@@ -344,4 +344,39 @@ public class MqttClientServiceTests
         Assert.Equal("custom-host", endpoint.Host);
         Assert.Equal(1883, endpoint.Port);
     }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData(null, false)]
+    public async Task ExecuteAsync_ShouldEnableTls_OnlyWhenConfigured(string? tlsValue, bool expectedTls)
+    {
+        // Arrange
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Mqtt:Host"] = "mqtt.example.com",
+                ["Mqtt:Port"] = "8883",
+                ["Mqtt:Tls"] = tlsValue,
+            })
+            .Build();
+        var mqttClient = new Mock<IMqttClient>();
+        MqttClientOptions? capturedOptions = null;
+        mqttClient
+            .Setup(c => c.ConnectAsync(It.IsAny<MqttClientOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<MqttClientOptions, CancellationToken>((options, _) => capturedOptions = options)
+            .ThrowsAsync(new InvalidOperationException("stop after capture"));
+        mqttClient.SetupGet(c => c.IsConnected).Returns(false);
+        var service = new TestableMqttClientService(configuration, _logger.Object, _grpcClient.Object, mqttClient.Object);
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(TimeSpan.FromMilliseconds(30));
+
+        // Act
+        await Record.ExceptionAsync(() => service.RunExecuteAsync(cts.Token));
+
+        // Assert
+        Assert.NotNull(capturedOptions);
+        var tcpOptions = Assert.IsType<MqttClientTcpOptions>(capturedOptions!.ChannelOptions);
+        Assert.Equal(expectedTls, tcpOptions.TlsOptions?.UseTls ?? false);
+    }
 }

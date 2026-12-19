@@ -41,8 +41,7 @@ public record CreateUserDto
     public required string email_user { get; init; }
 
     [Required(ErrorMessage = "{0} is required.")]
-    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{8,}$",
-        ErrorMessage = "{0} must contain a number and a special character and a uppercase letter and a lowercase letter and if it's at least 8 characters long")]
+    [RegularExpression(PasswordRules.Pattern, ErrorMessage = PasswordRules.ErrorMessage)]
     public required string password_user { get; init; }
 
     [Required(ErrorMessage = "{0} is required.")]
@@ -66,8 +65,7 @@ public record UpdateUserDto
     [EmailAddress(ErrorMessage = "{0} must be a valid email address.")]
     public string? email_user { get; init; }
 
-    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{8,}$",
-        ErrorMessage = "password_user must contain a number and a special character and a uppercase letter and a lowercase letter and if it's at least 8 characters long")]
+    [RegularExpression(PasswordRules.Pattern, ErrorMessage = PasswordRules.ErrorMessage)]
     [OptionalNotEmpty(ErrorMessage = "{0} cannot be empty or whitespace.")]
     public string? password_user { get; init; }
 

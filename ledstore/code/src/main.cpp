@@ -39,6 +39,9 @@ void setup() {
 
     stripLedManager.setLed(0, 0, 0, 255, 1, 100); // LED 1 blue (initialization complete)
 
+    // Before the WiFi connection, to get the NTP server offered by DHCP
+    mqttManager.prepareTimeSource();
+
     // Initialize WiFi
     if (!wifiManager.begin()) {
         Logger::warning("Starting in AP mode");

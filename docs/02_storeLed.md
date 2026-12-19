@@ -72,7 +72,7 @@ https://www.lidl.fr/p/parkside-casiers-a-tiroirs/p100377898
 
 4. Configure the following settings:
    - **WiFi Settings**: Enter your WiFi SSID and password
-   - **MQTT Settings**: Enter your MQTT broker address, port, username, and password
+   - **MQTT Settings**: Enter your MQTT broker address, port, username, and password. The username must be the store's **MQTT name** (the broker only lets a store read/write its own topics). Tick **Use TLS** only if the broker is reached through a reverse proxy that terminates TLS (see below)
    - **User Settings**: Set a password to protect access to configuration pages
    - **OTA Settings**: Enable OTA (Over-The-Air) updates for future firmware updates
 
@@ -155,5 +155,20 @@ The first LED on the WS2812B strip indicates the module status:
 
 - Verify MQTT broker is running and accessible
 - Check MQTT credentials (username/password)
-- Ensure MQTT port is correct (default: 1883)
+- Ensure MQTT port is correct (default: 1883, or 8883 with TLS)
 - Check firewall rules allow MQTT connections
+- With TLS: see [MQTT over TLS](#mqtt-over-tls)
+
+### MQTT over TLS
+
+TLS is **optional** (checkbox *Use TLS* in *MQTT Settings*). Use it when the ESP reaches the broker outside your local network, typically through Traefik (see [Installation](01_installation.md#mqtt-broker-mosquitto)).
+
+- The ESP verifies the broker certificate. By default it trusts the **Let's Encrypt root (ISRG Root X1)** built into the firmware, which is what Traefik uses with a Let's Encrypt cert resolver: **no certificate has to be uploaded**.
+- For another CA (internal CA, self-signed broker, ZeroSSL...), paste the CA certificate (PEM) in the *Custom CA certificate* field.
+- Use a **hostname** matching the certificate (not an IP address).
+- The ESP needs an NTP server to set its clock, which is required to check the certificate validity dates. Until the clock is synchronised the connection is retried every few seconds. The server is chosen in this order:
+  1. the **NTP server** field of *MQTT Settings* (hostname or IP address), used alone,
+  2. else the one offered by your **DHCP** server (option 42), with the public servers below as fallback. It is read when the ESP obtains its address: restart the ESP after changing this option on your router, or after emptying the NTP server field,
+  3. else `pool.ntp.org` and `time.google.com` (requires Internet access).
+- ESP32 is the reference board. On ESP8266, TLS uses BearSSL with reduced buffers and RAM is tight: prefer an ESP32 for TLS.
+- Files saved by an older firmware have no TLS setting: the connection stays in plain text until you enable it.

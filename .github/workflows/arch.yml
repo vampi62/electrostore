@@ -112,10 +112,19 @@ jobs:
       latest: ${{needs.init-work.outputs.RELEASE}}
     secrets: inherit
 
+  ledstore-build:
+    name: ledstore build
+    needs:
+      - init-work
+    uses: ./.github/workflows/ledstore-build.yml
+    permissions:
+      contents: read
+
   release:
     needs:
       - init-work
       - build
+      - ledstore-build
     if: needs.init-work.outputs.RELEASE == 'true'
     uses: ./.github/workflows/release.yml
     permissions:
@@ -142,6 +151,7 @@ jobs:
       - audit
       - tests
       - build
+      - ledstore-build
       - release
     if: |
       always() &&
