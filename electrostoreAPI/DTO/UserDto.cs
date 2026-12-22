@@ -42,6 +42,7 @@ public record CreateUserDto
 
     [Required(ErrorMessage = "{0} is required.")]
     [RegularExpression(PasswordRules.Pattern, ErrorMessage = PasswordRules.ErrorMessage)]
+    [MaxUtf8Bytes(PasswordRules.MaxBytes, ErrorMessage = PasswordRules.MaxBytesErrorMessage)]
     public required string password_user { get; init; }
 
     [Required(ErrorMessage = "{0} is required.")]
@@ -66,6 +67,7 @@ public record UpdateUserDto
     public string? email_user { get; init; }
 
     [RegularExpression(PasswordRules.Pattern, ErrorMessage = PasswordRules.ErrorMessage)]
+    [MaxUtf8Bytes(PasswordRules.MaxBytes, ErrorMessage = PasswordRules.MaxBytesErrorMessage)]
     [OptionalNotEmpty(ErrorMessage = "{0} cannot be empty or whitespace.")]
     public string? password_user { get; init; }
 

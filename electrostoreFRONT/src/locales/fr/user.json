@@ -27,6 +27,7 @@
 	"PasswordRequired": "Mot de passe utilisateur requis",
 	"PasswordMatch": "Les mots de passe ne correspondent pas",
 	"PasswordComplexity": "Le mot de passe doit contenir au moins 8 caractères, une lettre majuscule, une lettre minuscule, un chiffre et un caractère spécial",
+	"PasswordTooLong": "Le mot de passe est trop long ({count} octets maximum, les accents et les émojis comptent pour plusieurs)",
 	"ConfirmPasswordRequired": "Confirmation du mot de passe utilisateur requise",
 	"ConfirmPasswordMatch": "Les mots de passe ne correspondent pas",
 	"CurrentPasswordRequired": "Mot de passe actuel requis",
