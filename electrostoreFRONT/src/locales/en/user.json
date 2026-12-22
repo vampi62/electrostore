@@ -27,6 +27,7 @@
 	"PasswordRequired": "Password required",
 	"PasswordMatch": "Passwords do not match",
 	"PasswordComplexity": "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number and one special character",
+	"PasswordTooLong": "Password is too long ({count} bytes maximum, accented characters and emojis count for more than one)",
 	"ConfirmPasswordRequired": "Confirm password required",
 	"ConfirmPasswordMatch": "Passwords do not match",
 	"CurrentPasswordRequired": "Current password required",

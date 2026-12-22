@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import * as Yup from "yup";
 
 import { useAuthStore } from "@/stores";
+import { PASSWORD_PATTERN, PASSWORD_MAX_BYTES, isPasswordSizeValid } from "@/utils";
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -18,10 +19,11 @@ const schema = Yup.object().shape({
 		.required(t("common.VRegisterLastNameRequired")),
 	// 8 characters, 1 uppercase, 1 lowercase, 1 number, 1 special character
 	password: Yup.string()
-		.matches(/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[^a-zA-Z0-9]).{8,}$/, t("common.VRegisterPasswordRequirements"))
+		.matches(PASSWORD_PATTERN, t("common.VRegisterPasswordRequirements"))
+		.test("password-size", t("common.VRegisterPasswordTooLong", { count: PASSWORD_MAX_BYTES }), isPasswordSizeValid)
 		.required(t("common.VRegisterPasswordRequired")),
 	confirmPassword: Yup.string().oneOf([Yup.ref("password")], t("common.VRegisterPasswordMatch"))
-		.matches(/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[^a-zA-Z0-9]).{8,}$/, t("common.VRegisterPasswordRequirements"))
+		.matches(PASSWORD_PATTERN, t("common.VRegisterPasswordRequirements"))
 		.required(t("common.VRegisterConfirmPasswordRequired")),
 });
 

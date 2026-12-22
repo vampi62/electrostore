@@ -7,7 +7,7 @@ import * as Yup from "yup";
 import { useViewScroll, useTabGuard } from "@/composables";
 import type { useNotification } from "@/composables";
 import type FormContainer from "@/components/FormContainer.vue";
-import { isNewId, loadLedPreferences, saveLedPreferences, LED_ANIMATIONS } from "@/utils";
+import { isNewId, loadLedPreferences, saveLedPreferences, LED_ANIMATIONS, PASSWORD_PATTERN, PASSWORD_MAX_BYTES, isPasswordSizeValid } from "@/utils";
 import { UserRole } from "@/enums";
 import { VAPID_PUBLIC_KEY } from "@/helpers/appConfig";
 import { useConfigsStore, useUsersStore, useCommandsCommentsStore, useProjectsCommentsStore, useEquipementsCommentsStore, useUsersSessionsStore, useUsersPushStore, useCommandsStore, useProjectsStore, useEquipementsStore, useAuthStore } from "@/stores";
@@ -176,12 +176,13 @@ const createSchema = () => {
 	if (edition?.unset_check) {
 		shape.password_user = Yup.string()
 			.required(t("user.PasswordRequired")).notOneOf([Yup.ref("current_password_user"), null], t("user.PasswordMatch")).matches(
-				/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
+				PASSWORD_PATTERN,
 				t("user.PasswordComplexity"),
-			);
+			)
+			.test("password-size", t("user.PasswordTooLong", { count: PASSWORD_MAX_BYTES }), isPasswordSizeValid);
 		shape.confirm_password_user = Yup.string()
 			.required(t("user.ConfirmPasswordRequired")).oneOf([Yup.ref("password_user")], t("user.ConfirmPasswordMatch")).matches(
-				/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
+				PASSWORD_PATTERN,
 				t("user.PasswordComplexity"),
 			);
 	} else {

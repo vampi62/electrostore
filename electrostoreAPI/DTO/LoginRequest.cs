@@ -35,6 +35,7 @@ public record ResetPasswordRequest
     [Required(ErrorMessage = "{0} is required.")]
     [OptionalNotEmpty(ErrorMessage = "{0} cannot be empty or whitespace.")]
     [RegularExpression(PasswordRules.Pattern, ErrorMessage = PasswordRules.ErrorMessage)]
+    [MaxUtf8Bytes(PasswordRules.MaxBytes, ErrorMessage = PasswordRules.MaxBytesErrorMessage)]
     public required string password { get; set; }
 }
 
