@@ -15,11 +15,15 @@
 #define MQTT_CONFIG_FILE "/mqtt_config.json"
 #define MQTT_CA_FILE     "/mqtt_ca.pem"      // optional custom CA certificate (PEM) for MQTT over TLS
 
-// OTA configuration
-#define OTA_HOSTNAME        "ESP32_StoreLed"
-#define OTA_DEFAULT_PASSWORD "electostore"
-#define OTA_PORT            8100
-#define OTA_WINDOW_MS       300000  // OTA window: 5 minutes after startup
+// Firmware update: the modular code lives in src/update/ (README.md there, every option and its default in
+// UpdateConfig.h). A method is only compiled when its files are present: to drop one, delete its files or set
+// -DUPDATE_ENABLE_ARDUINO_OTA=0 / UPDATE_ENABLE_HTTP_PULL=0 / UPDATE_ENABLE_WEB_UPLOAD=0 (e.g. in platformio.ini).
+// Settings of this project:
+#define UPDATE_OTA_HOSTNAME  "ESP32_StoreLed"   // ArduinoOTA (PlatformIO upload_protocol = espota)
+#define UPDATE_OTA_PASSWORD  "electostore"      // replaced by the web interface password once one is set
+#define UPDATE_OTA_PORT      8100
+#define UPDATE_OTA_WINDOW_MS 300000             // the OTA window opened from the web interface stays open 5 minutes
+#define UPDATE_MQTT_SUBTOPIC "update"           // electrostore/<topic>/update: command of the http-pull method
 
 // MQTT configuration
 #define MQTT_RECONNECT_INTERVAL 5000          // ms between reconnection attempts
@@ -67,10 +71,5 @@
 #elif defined(ESP8266)
 #define FIRMWARE_PLATFORM "esp8266"
 #endif
-
-// Remote firmware update (OTA over HTTP(S)), commanded by the API through MQTT
-#define OTA_UPDATE_SUBTOPIC       "update"   // electrostore/<topic>/update
-#define OTA_HTTP_TIMEOUT_MS       30000
-#define OTA_MAX_URL_LENGTH        512
 
 #endif

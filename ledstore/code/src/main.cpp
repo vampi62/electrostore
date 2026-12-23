@@ -4,17 +4,28 @@
 #include "WebServer.h"
 #include "StorageManager.h"
 #include "MQTTManager.h"
-#include "OTAManager.h"
-#include "FirmwareUpdater.h"
+#include "update/FirmwareUpdate.h"
 #include "StripLedManager.h"
 #include "Logger.h"
 
 WiFiManager     wifiManager;
-OTAManager      otaManager;
 StripLedManager stripLedManager;
 MQTTManager     mqttManager(&wifiManager);
-FirmwareUpdater firmwareUpdater(&mqttManager);
-WebServer       webServer(&wifiManager, &mqttManager, &otaManager);
+
+// Firmware update: the manager first, then the methods wanted in this project (each one exists only if its files are
+// in src/update/ and it is not switched off, see config.h).
+UpdateManager       updater;
+#if UPDATE_ENABLE_ARDUINO_OTA
+UpdateArduinoOTA    updateOta(updater);       // PlatformIO / Arduino IDE upload, while the OTA window is open
+#endif
+#if UPDATE_ENABLE_HTTP_PULL
+UpdateHttpPull      updatePull(updater);      // download commanded through MQTT
+#endif
+#if UPDATE_ENABLE_WEB_UPLOAD
+UpdateWebUpload     updateUpload(updater);    // .bin uploaded from the web interface
+#endif
+
+WebServer       webServer(&wifiManager, &mqttManager, &updater);
 
 void setup() {
     Serial.begin(115200);
@@ -55,21 +66,37 @@ void setup() {
         stripLedManager.setLed(0, 0, 255, 255, 1, 100); // LED 1 cyan
     }
 
-    // Initialize OTA
-    otaManager.begin();
-
-    // Initialize MQTT
-    // The download blocks loop(): light LED 1 orange first so the user can tell the store is updating.
-    firmwareUpdater.onStart([]() {
-        stripLedManager.setLed(0, 255, 100, 0, 1, 100);
+    // Initialize the firmware update methods
+    // LED 1 is orange while an update is received, and goes off when it ends (success: the ESP restarts right after).
+    // Events come from loop(), so this is safe even for an update received by the web server task.
+    updater.onStateChange([](UpdateState state) {
+        if (state == UpdateState::Receiving) {
+            stripLedManager.setLed(0, 255, 100, 0, 1, 600000);
+        } else {
+            stripLedManager.setLed(0, 0, 0, 0, 0, 0);
+        }
         stripLedManager.show();
     });
+#if UPDATE_ENABLE_HTTP_PULL
+    // The HTTPS download reuses the trust anchor and the NTP settings of the MQTT connection.
+    updatePull.setCaProvider([]() { return mqttManager.getCaPem(); });
+    updatePull.setClockWait([](unsigned long timeoutMs) { return mqttManager.waitForTimeSync(timeoutMs); });
+  #if defined(ESP8266)
+    // RAM is too tight for two TLS sessions: close the MQTT one during the download (loop() reconnects afterwards).
+    updatePull.setBeforeDownload([]() { mqttManager.disconnectForUpdate(); });
+  #endif
+#endif
+    updater.begin();
+
+    // Initialize MQTT
     mqttManager.setCallback([](const String& topic, const DynamicJsonDocument& payload) {
+#if UPDATE_ENABLE_HTTP_PULL
         // Firmware update command: electrostore/<topic>/update (executed from loop())
-        if (topic.endsWith("/" OTA_UPDATE_SUBTOPIC)) {
-            firmwareUpdater.schedule(payload);
+        if (topic.endsWith("/" UPDATE_MQTT_SUBTOPIC)) {
+            updatePull.schedule(payload);
             return;
         }
+#endif
         if (payload.containsKey("leds"))
         {
             JsonArrayConst ledsArray = payload["leds"].as<JsonArrayConst>();
@@ -113,7 +140,13 @@ void setup() {
         stripLedManager.setLed(0, 0, 255, 0, 1, 10000); // LED 1 green
     }
 
-    // Start web server
+    // Start web server (the update methods that have a web part must be attached before)
+#if UPDATE_ENABLE_ARDUINO_OTA
+    webServer.attachUpdate(&updateOta);
+#endif
+#if UPDATE_ENABLE_WEB_UPLOAD
+    webServer.attachUpdate(&updateUpload);
+#endif
     webServer.begin();
 
     Logger::info("Setup complete");
@@ -122,8 +155,7 @@ void setup() {
 void loop() {
     wifiManager.handleConnection();
     mqttManager.handleConnection();
-    otaManager.handle();
-    firmwareUpdater.handle();
+    updater.handle();
     static unsigned long lastShow = 0;
     if (millis() - lastShow >= 20) {  // ~50 fps
         lastShow = millis();

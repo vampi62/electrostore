@@ -1,20 +1,18 @@
-#include "FirmwareUpdater.h"
-#include "MQTTManager.h"
-#include "config.h"
-#include "Logger.h"
+#include "UpdateHttpPull.h"
+
+#if UPDATE_ENABLE_HTTP_PULL
+
 #include <memory>
 #include <time.h>
 
 #if defined(ESP32)
   #include <HTTPClient.h>
   #include <WiFiClientSecure.h>
-  #include <Update.h>
   #include <mbedtls/version.h>
   #include <mbedtls/sha256.h>
 #elif defined(ESP8266)
   #include <ESP8266HTTPClient.h>
   #include <WiFiClientSecureBearSSL.h>
-  #include <Updater.h>
   #include <bearssl/bearssl_hash.h>
 #else
   #error "board not supported"
@@ -99,98 +97,107 @@ bool isValidVersion(const String& v) {
     return true;
 }
 
-// Cancels the running update WITHOUT committing it.
-// The ESP8266 Updater has no abort(): there, end(false) fails and resets the updater as long as the image is incomplete,
-// which download() guarantees by withholding the last byte until the SHA-256 has been verified.
-void abortUpdate() {
-#if defined(ESP32)
-    Update.abort();
-#else
-    Update.end(false);
-#endif
-}
-
 } // namespace
 
-FirmwareUpdater::FirmwareUpdater(MQTTManager* mqtt) : mqttManager(mqtt) {}
-
-bool FirmwareUpdater::fail(const String& reason) {
-    lastError = reason;
-    Logger::error("Firmware update: " + reason);
+// A command that cannot even be accepted: nothing was claimed, so the state of the manager is left alone.
+bool UpdateHttpPull::reject(const String& reason) {
+    _lastError = reason;
+    UPDATE_LOG_ERROR("Firmware update (http-pull): " + reason);
     return false;
 }
 
-bool FirmwareUpdater::schedule(const JsonDocument& payload) {
-    if (pending || running) {
-        return fail("an update is already in progress, command ignored");
-    }
-    String newVersion = payload["version"] | "";
-    String newSha     = payload["sha256"]  | "";
-    String newUrl     = payload["url"]     | "";
-    uint32_t newSize  = payload["size"]    | 0UL;
+// The download failed: handle() hands the reason to the manager, which logs it.
+bool UpdateHttpPull::fail(const String& reason) {
+    _lastError = reason;
+    return false;
+}
 
-    if (!isValidVersion(newVersion))   return fail("invalid version in command");
-    if (!isHex64(newSha))              return fail("invalid sha256 in command");
-    if (newSize == 0)                  return fail("missing size in command");
-    if (newUrl.length() == 0 || newUrl.length() > OTA_MAX_URL_LENGTH ||
+bool UpdateHttpPull::schedule(const JsonDocument& command) {
+    if (_pending || core.busy()) {
+        return reject("an update is already in progress, command ignored");
+    }
+    String newVersion = command["version"] | "";
+    String newSha     = command["sha256"]  | "";
+    String newUrl     = command["url"]     | "";
+    uint32_t newSize  = command["size"]    | 0UL;
+
+    if (!isValidVersion(newVersion))   return reject("invalid version in command");
+    if (!isHex64(newSha))              return reject("invalid sha256 in command");
+    if (newSize == 0)                  return reject("missing size in command");
+    if (newUrl.length() == 0 || newUrl.length() > UPDATE_PULL_MAX_URL_LENGTH ||
         !(newUrl.startsWith("http://") || newUrl.startsWith("https://"))) {
-        return fail("invalid url in command");
+        return reject("invalid url in command");
     }
     newSha.toLowerCase();
 
-    version = newVersion;
-    sha256  = newSha;
-    url     = newUrl;
-    size    = newSize;
-    pending = true;
-    lastError = "";
+    _version = newVersion;
+    _sha256  = newSha;
+    _url     = newUrl;
+    _size    = newSize;
+    _pending = true;
+    _lastError = "";
     // the url carries a one-time secret: it is deliberately not logged
-    Logger::info("Firmware update to version " + version + " scheduled (" + String(size) + " bytes)");
+    UPDATE_LOG_INFO("Firmware update to version " + _version + " scheduled (" + String(_size) + " bytes)");
     return true;
 }
 
-void FirmwareUpdater::handle() {
-    if (!pending || running) return;
-    pending = false;
-    running = true;
+void UpdateHttpPull::handle() {
+    if (!_pending) return;
+    _pending = false;
 
-    if (startCallback) startCallback();
+    if (!core.tryAcquire(name())) {
+        reject("another update is in progress, command dropped");
+        return;
+    }
+    // The download blocks loop(): let the application show it (status LED...) before it starts.
+    core.flushEvents();
 
     if (download()) {
-        Logger::info("Firmware update to " + version + " installed, restarting...");
-        delay(500);
-        ESP.restart();
+        core.release(true);
+        core.scheduleRestart(500);
+    } else {
+        core.release(false, _lastError);
     }
-    running = false;
 }
 
-bool FirmwareUpdater::download() {
-    const bool https = url.startsWith("https://");
+bool UpdateHttpPull::waitForClock() {
+    if (_clockWait) return _clockWait(UPDATE_PULL_CLOCK_TIMEOUT_MS);
+    unsigned long start = millis();
+    while (time(nullptr) < (time_t)UPDATE_MIN_VALID_EPOCH && millis() - start < UPDATE_PULL_CLOCK_TIMEOUT_MS) {
+        delay(200);
+        yield();
+    }
+    return time(nullptr) >= (time_t)UPDATE_MIN_VALID_EPOCH;
+}
 
-#if defined(ESP8266)
-    // Free the BearSSL buffers held by the MQTT TLS connection: RAM is too tight for two TLS sessions.
-    mqttManager->disconnectForUpdate();
-#endif
+bool UpdateHttpPull::download() {
+    const bool https = _url.startsWith("https://");
+
+    if (_beforeDownload) _beforeDownload();
 
     std::unique_ptr<WiFiClient> client;
 #if defined(ESP8266)
     std::unique_ptr<BearSSL::X509List> trustAnchors;
 #endif
     if (https) {
+        const char* ca = _caProvider ? _caProvider() : nullptr;
+        if (!ca || !*ca) {
+            return fail("https url but no CA certificate to validate it");
+        }
         // Certificate validity dates cannot be checked without a clock.
-        if (!mqttManager->waitForTimeSync(15000)) {
-            return fail("NTP time not synchronised, cannot validate the HTTPS certificate");
+        if (!waitForClock()) {
+            return fail("time not synchronised, cannot validate the HTTPS certificate");
         }
 #if defined(ESP32)
         auto* secure = new WiFiClientSecure();
-        secure->setCACert(mqttManager->getCaPem());
+        secure->setCACert(ca);
         client.reset(secure);
 #else
         auto* secure = new BearSSL::WiFiClientSecure();
-        trustAnchors.reset(new BearSSL::X509List(mqttManager->getCaPem()));
+        trustAnchors.reset(new BearSSL::X509List(ca));
         secure->setTrustAnchors(trustAnchors.get());
         secure->setX509Time(time(nullptr));
-        secure->setBufferSizes(MQTT_TLS_RX_BUFFER, MQTT_TLS_TX_BUFFER);
+        secure->setBufferSizes(UPDATE_PULL_TLS_RX_BUFFER, UPDATE_PULL_TLS_TX_BUFFER);
         client.reset(secure);
 #endif
     } else {
@@ -198,8 +205,8 @@ bool FirmwareUpdater::download() {
     }
 
     HTTPClient http;
-    http.setTimeout(OTA_HTTP_TIMEOUT_MS);
-    if (!http.begin(*client, url)) {
+    http.setTimeout(UPDATE_PULL_TIMEOUT_MS);
+    if (!http.begin(*client, _url)) {
         return fail("cannot open the download url");
     }
 
@@ -210,18 +217,14 @@ bool FirmwareUpdater::download() {
     }
 
     int contentLength = http.getSize();
-    if (contentLength > 0 && (uint32_t)contentLength != size) {
+    if (contentLength > 0 && (uint32_t)contentLength != _size) {
         http.end();
-        return fail("size mismatch: command announces " + String(size) + ", server sends " + String(contentLength));
+        return fail("size mismatch: command announces " + String(_size) + ", server sends " + String(contentLength));
     }
 
-#if defined(ESP32)
-    if (!Update.begin(size, U_FLASH)) {
-#else
-    if (!Update.begin(size)) {
-#endif
+    if (!core.beginFlash(_size)) {
         http.end();
-        return fail("not enough space for the update (Update.begin failed)");
+        return fail("not enough space for the update (" + core.flashError() + ")");
     }
 
     Sha256 hash;
@@ -231,30 +234,32 @@ bool FirmwareUpdater::download() {
     uint8_t lastByte = 0;
     unsigned long lastData = millis();
 
-    while (written < size) {
+    while (written < _size) {
         size_t available = stream->available();
         if (available > 0) {
-            size_t toRead = min(min(available, sizeof(buffer)), (size_t)(size - written));
+            size_t toRead = min(min(available, sizeof(buffer)), (size_t)(_size - written));
             int n = stream->readBytes(buffer, toRead);
             if (n <= 0) continue;
             hash.update(buffer, n);
             size_t toWrite = n;
-            if (written + n == size) {
-                // Last chunk: keep its final byte back, see abortUpdate().
+            if (written + n == _size) {
+                // Last chunk: keep its final byte back. Until it is written the image is incomplete, which is what
+                // makes abortFlash() safe on the ESP8266 (its Updater would commit a complete image).
                 lastByte = buffer[n - 1];
                 toWrite = n - 1;
             }
-            if (toWrite > 0 && Update.write(buffer, toWrite) != toWrite) {
-                abortUpdate();
+            if (toWrite > 0 && !core.writeFlash(buffer, toWrite)) {
+                core.abortFlash();
                 http.end();
                 return fail("flash write error");
             }
             written += n;
+            core.setProgress((uint8_t)((uint64_t)written * 100 / _size));
             lastData = millis();
         } else {
             if (!stream->connected()) break;
-            if (millis() - lastData > OTA_HTTP_TIMEOUT_MS) {
-                abortUpdate();
+            if (millis() - lastData > UPDATE_PULL_TIMEOUT_MS) {
+                core.abortFlash();
                 http.end();
                 return fail("download timeout");
             }
@@ -264,24 +269,26 @@ bool FirmwareUpdater::download() {
     }
     http.end();
 
-    if (written != size) {
-        abortUpdate();
-        return fail("incomplete download: " + String(written) + "/" + String(size) + " bytes");
+    if (written != _size) {
+        core.abortFlash();
+        return fail("incomplete download: " + String(written) + "/" + String(_size) + " bytes");
     }
 
     // Checked BEFORE the image is completed: it is only committed once it matches the announced hash.
     String computed = hash.hex();
-    if (computed != sha256) {
-        abortUpdate();
+    if (computed != _sha256) {
+        core.abortFlash();
         return fail("sha256 mismatch, update rejected");
     }
-    if (Update.write(&lastByte, 1) != 1) {
-        abortUpdate();
+    if (!core.writeFlash(&lastByte, 1)) {
+        core.abortFlash();
         return fail("flash write error (last byte)");
     }
 
-    if (!Update.end(true) || !Update.isFinished()) {
-        return fail("Update.end failed, error " + String(Update.getError()));
+    if (!core.endFlash()) {
+        return fail("could not finalize the update (" + core.flashError() + ")");
     }
     return true;
 }
+
+#endif // UPDATE_ENABLE_HTTP_PULL

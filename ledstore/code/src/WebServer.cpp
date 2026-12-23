@@ -3,7 +3,7 @@
 #include "config.h"
 #include "StorageManager.h"
 
-WebServer::WebServer(WiFiManager* wm, MQTTManager* mm, OTAManager* om) : wifiManager(wm), mqttManager(mm), otaManager(om) {
+WebServer::WebServer(WiFiManager* wm, MQTTManager* mm, UpdateManager* um) : wifiManager(wm), mqttManager(mm), updater(um) {
     server = new AsyncWebServer(WEB_SERVER_PORT);
 }
 
@@ -13,14 +13,16 @@ WebServer::~WebServer() {
 
 void WebServer::begin() {
     StorageManager::loadAuth(espUser, espPassword);
-    if (wifiManager->isConnected() && wifiManager->getCurrentMode() == WIFI_CONN_CLIENT && espPassword.length() > 0) {
-        otaManager->setPassword(espPassword);
+#if UPDATE_ENABLE_ARDUINO_OTA
+    if (updateOta && wifiManager->isConnected() && wifiManager->getCurrentMode() == WIFI_CONN_CLIENT && espPassword.length() > 0) {
+        updateOta->setPassword(espPassword);
     }
+#endif
     setupRoutes();
     server->begin();
 }
 
-bool WebServer::authenticate(AsyncWebServerRequest *request) {
+bool WebServer::isAuthorized(AsyncWebServerRequest *request) {
     // In AP mode, authentication is disabled to allow reset
     if (!wifiManager) return true;
     if (wifiManager->getCurrentMode() == WIFI_CONN_AP) {
@@ -29,11 +31,13 @@ bool WebServer::authenticate(AsyncWebServerRequest *request) {
     if (espUser.length() == 0 || espPassword.length() == 0) {
         return true;
     }
-    if (!request->authenticate(espUser.c_str(), espPassword.c_str())) {
-        request->requestAuthentication();
-        return false;
-    }
-    return true;
+    return request->authenticate(espUser.c_str(), espPassword.c_str());
+}
+
+bool WebServer::authenticate(AsyncWebServerRequest *request) {
+    if (isAuthorized(request)) return true;
+    request->requestAuthentication();
+    return false;
 }
 
 void WebServer::setupRoutes() {
@@ -73,17 +77,32 @@ void WebServer::setupRoutes() {
         handleSaveAuth(request);
     });
 
-    // OTA page
-    server->on("/ota", HTTP_GET, [this](AsyncWebServerRequest *request) {
+    // Firmware update page: one section per update method that is compiled in
+    server->on("/update", HTTP_GET, [this](AsyncWebServerRequest *request) {
         if (!authenticate(request)) return;
-        handleOTAPage(request);
+        handleUpdatePage(request);
     });
 
-    // Save OTA
+#if UPDATE_ENABLE_ARDUINO_OTA
+    // Former OTA page, now a section of the update page
+    server->on("/ota", HTTP_GET, [](AsyncWebServerRequest *request) {
+        request->redirect("/update");
+    });
+
+    // Open the ArduinoOTA window
     server->on("/ota", HTTP_POST, [this](AsyncWebServerRequest *request) {
         if (!authenticate(request)) return;
-        handleSaveOTA(request);
+        handleOpenOtaWindow(request);
     });
+#endif
+
+#if UPDATE_ENABLE_WEB_UPLOAD
+    // Firmware upload (POST UPDATE_WEB_UPLOAD_PATH): the endpoint belongs to the update module, the check of the
+    // credentials stays here.
+    if (updateUpload) {
+        updateUpload->attach(*server, [this](AsyncWebServerRequest *request) { return isAuthorized(request); });
+    }
+#endif
 
     // MQTT page
     server->on("/mqtt", HTTP_GET, [this](AsyncWebServerRequest *request) {
@@ -139,7 +158,7 @@ void WebServer::handleRoot(AsyncWebServerRequest *request) {
         <li><a href='/wifi'>WiFi Settings</a></li>
         <li><a href='/auth'>User Settings</a></li>
         <li><a href='/mqtt'>Mqtt Settings</a></li>
-        <li><a href='/ota'>OTA Settings</a></li>
+        <li><a href='/update'>Firmware Update</a></li>
     </ul>
     <div class='info'>
         <b>Version:</b> ")";
@@ -155,19 +174,26 @@ void WebServer::handleRoot(AsyncWebServerRequest *request) {
 }
 
 void WebServer::handleStatus(AsyncWebServerRequest *request) {
-    StaticJsonDocument<500> doc;
+    StaticJsonDocument<640> doc;
     doc["uptime"] = millis() / 1000;
 #if defined(ESP32)
     doc["espModel"] = ESP.getChipModel();
 #elif defined(ESP8266)
     doc["espModel"] = ESP.getChipId();
 #endif
-    doc["OTAWait"] = otaManager->isWindowOpen();
-    doc["OTAUploading"] = otaManager->isUpdating();
-    doc["OTAError"] = otaManager->getLastError();
-    doc["OTATime"] = OTA_WINDOW_MS / 1000;
-    doc["OTARemainingTime"] = otaManager->getRemainingTime();
-    doc["OTAPercentage"] = otaManager->getProgress();
+#if UPDATE_ENABLE_ARDUINO_OTA
+    if (updateOta) {
+        doc["OTAWait"] = updateOta->isWindowOpen();
+        doc["OTATime"] = UPDATE_OTA_WINDOW_MS / 1000;
+        doc["OTARemainingTime"] = updateOta->getRemainingSeconds();
+    }
+#endif
+    // Whatever the method that receives it (the OTA* names are historical)
+    doc["OTAUploading"] = updater->busy();
+    doc["OTAError"] = String(updater->lastError());
+    doc["OTAPercentage"] = updater->progress();
+    doc["updateState"] = UpdateManager::stateName(updater->state());
+    doc["updateMethod"] = updater->method();
     doc["versionLedStore"] = VERSION;
     doc["wifiSignalStrength"] = String(WiFi.RSSI());
 #if defined(ESP32)
@@ -310,53 +336,120 @@ void WebServer::handleSaveAuth(AsyncWebServerRequest *request) {
     espUser     = newUser;
     espPassword = newPass;
     StorageManager::saveAuth(espUser, espPassword);
-    otaManager->setPassword(espPassword);
+#if UPDATE_ENABLE_ARDUINO_OTA
+    if (updateOta) updateOta->setPassword(espPassword);
+#endif
     request->send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Credentials updated successfully\"}");
 }
 
 
-void WebServer::handleOTAPage(AsyncWebServerRequest *request) {
-    bool winOpen = otaManager->isWindowOpen();
-    bool updating = otaManager->isUpdating();
-    uint8_t prog = otaManager->getProgress();
-    String lastErr = otaManager->getLastError();
-    unsigned long rem = otaManager->getRemainingTime();
-    String badge = winOpen
-        ? (updating ? "<span class='badge badge-warn'>In progress</span>" : "<span class='badge badge-ok'>Open</span>")
-        : "<span class='badge badge-err'>Closed</span>";
+// Badge of an update state: the same labels are used by the script of the page, keep them in step.
+static String updateBadge(UpdateState state) {
+    switch (state) {
+        case UpdateState::Receiving: return "<span id='upState' class='badge badge-warn'>In progress</span>";
+        case UpdateState::Success:   return "<span id='upState' class='badge badge-ok'>Installed</span>";
+        case UpdateState::Failed:    return "<span id='upState' class='badge badge-err'>Failed</span>";
+        default:                     return "<span id='upState' class='badge badge-ok'>Ready</span>";
+    }
+}
+
+void WebServer::handleUpdatePage(AsyncWebServerRequest *request) {
+    String lastErr = updater->lastError();
+    String method  = updater->method();
     String html =
         "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>OTA Settings</title><link rel='stylesheet' href='/style.css'>"
-        "</head><body><h1>OTA Settings</h1><div id='notification'></div>"
+        "<title>Firmware Update</title><link rel='stylesheet' href='/style.css'>"
+        "</head><body><h1>Firmware Update</h1><div id='notification'></div>"
         "<div class='card'><h2>Status</h2>"
-        "<p><b>Window:</b> " + badge + "</p>"
-        "<p><b>Remaining:</b> <span id='otaRem'>" + String(rem / 1000) + "</span> s</p>"
-        "<div class='progress'><div class='progress-bar' id='otaPb' style='width:" + String(prog) + "%'></div></div>";
-    if (lastErr.length() > 0)
-        html += "<p style='color:#e53935;font-size:13px'>" + lastErr + "</p>";
+        "<p><b>Version:</b> " VERSION "</p>"
+        "<p><b>Update:</b> " + updateBadge(updater->state()) +
+        " <small id='upMethod'>" + (method.length() ? "(" + method + ")" : String("")) + "</small></p>"
+        "<div class='progress'><div class='progress-bar' id='upPb' style='width:" + String(updater->progress()) + "%'></div></div>"
+        "<p id='upErr' style='color:#e53935;font-size:13px'>" + lastErr + "</p></div>";
+
+#if UPDATE_ENABLE_WEB_UPLOAD
+    if (updateUpload) {
+        html +=
+            "<div class='card'><h2>Upload a firmware file</h2>"
+            "<div class='fg'><label>Firmware (.bin)</label>"
+            "<input type='file' id='fw' accept='.bin'>"
+            "<small>Use the file built for this board. The device restarts once it is installed.</small></div>"
+            "<button id='upBtn' onclick='upload()'>Upload &amp; Install</button></div>";
+    }
+#endif
+#if UPDATE_ENABLE_ARDUINO_OTA
+    if (updateOta) {
+        bool winOpen = updateOta->isWindowOpen();
+        html +=
+            "<div class='card'><h2>Wireless upload (PlatformIO)</h2>"
+            "<p><b>Window:</b> <span id='otaWin' class='badge " + String(winOpen ? "badge-ok'>Open" : "badge-err'>Closed") + "</span></p>"
+            "<p><b>Remaining:</b> <span id='otaRem'>" + String(updateOta->getRemainingSeconds()) + "</span> s</p>"
+            "<button class='btn-blue' onclick='openWin()'>Open OTA window (" + String(UPDATE_OTA_WINDOW_MS / 1000) + " s)</button></div>";
+    }
+#endif
+
     html +=
-        "<button class='btn-blue' onclick='openWin()'>Open OTA window (" +
-        String(OTA_WINDOW_MS / 1000) + " s)</button></div>"
         "<a class='back' href='/'>&#8592; Back</a>"
         "<script src='/common.js'></script><script>"
-        "function openWin(){apiPost('/ota',{},function(){setTimeout(refresh,500)});}"
-        "function refresh(){fetch('/status').then(function(r){return r.json()}).then(function(d){"
-        "var e=document.getElementById('otaRem');if(e)e.innerText=d.OTARemainingTime||0;"
-        "var pb=document.getElementById('otaPb');if(pb)pb.style.width=(d.OTAPercentage||0)+'%';});}"
-        "setInterval(refresh,2000);"
-        "</script></body></html>";
+        "var uploading=false;"
+        "var ST={idle:['Ready','badge-ok'],receiving:['In progress','badge-warn'],success:['Installed','badge-ok'],failed:['Failed','badge-err']};"
+        "function setPb(p){document.getElementById('upPb').style.width=p+'%';}"
+        "function refresh(){fetch('/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){"
+        "var s=ST[d.updateState]||ST.idle,b=document.getElementById('upState');b.className='badge '+s[1];b.innerText=s[0];"
+        "document.getElementById('upMethod').innerText=d.updateMethod?'('+d.updateMethod+')':'';"
+        "document.getElementById('upErr').innerText=d.OTAError||'';"
+        "if(!uploading)setPb(d.OTAPercentage||0);"
+        "var rem=document.getElementById('otaRem');if(rem)rem.innerText=d.OTARemainingTime||0;"
+        "var w=document.getElementById('otaWin');if(w){w.className='badge '+(d.OTAWait?'badge-ok':'badge-err');w.innerText=d.OTAWait?'Open':'Closed';}"
+        "}).catch(function(){});}"
+        "setInterval(refresh,2000);";
+#if UPDATE_ENABLE_ARDUINO_OTA
+    html += "function openWin(){apiPost('/ota',{},function(){setTimeout(refresh,500)});}";
+#endif
+#if UPDATE_ENABLE_WEB_UPLOAD
+    html += R"JS(
+function waitReboot(){setTimeout(function poll(){fetch('/status',{cache:'no-store'}).then(function(){location.href='/';}).catch(function(){setTimeout(poll,1500);});},6000);}
+function upload(){
+  var f=document.getElementById('fw').files[0],btn=document.getElementById('upBtn');
+  if(!f){showNotification('Select a .bin file first',false);return;}
+  if(!/\.bin$/i.test(f.name)){showNotification('The file must be a .bin firmware',false);return;}
+  if(!confirm('Install '+f.name+' ('+Math.round(f.size/1024)+' KB) and restart the device?'))return;
+  var fd=new FormData();fd.append('firmware',f,f.name);
+  var x=new XMLHttpRequest();
+  btn.disabled=true;uploading=true;setPb(0);
+  x.open('POST',')JS" UPDATE_WEB_UPLOAD_PATH R"JS(');
+  x.upload.onprogress=function(e){if(e.lengthComputable)setPb(Math.round(e.loaded*100/e.total));};
+  x.onload=function(){
+    var d={};try{d=JSON.parse(x.responseText);}catch(e){}
+    var ok=x.status===200&&d.status==='ok';
+    showNotification(d.msg||('Error '+x.status),ok);
+    uploading=false;
+    if(ok){setPb(100);waitReboot();}else{btn.disabled=false;refresh();}
+  };
+  x.onerror=function(){uploading=false;btn.disabled=false;showNotification('Connection lost during the upload',false);};
+  x.send(fd);
+}
+)JS";
+#endif
+    html += "</script></body></html>";
     request->send(200, "text/html", html);
 }
 
-void WebServer::handleSaveOTA(AsyncWebServerRequest *request) {
-    otaManager->openWindow(OTA_WINDOW_MS);
+#if UPDATE_ENABLE_ARDUINO_OTA
+void WebServer::handleOpenOtaWindow(AsyncWebServerRequest *request) {
+    if (!updateOta) {
+        request->send(404, "application/json", "{\"status\":\"error\",\"msg\":\"OTA update not available\"}");
+        return;
+    }
+    updateOta->openWindow(UPDATE_OTA_WINDOW_MS);
     StaticJsonDocument<96> doc;
     doc["status"] = "ok";
-    doc["msg"] = "OTA window opened for " + String(OTA_WINDOW_MS / 1000) + "s";
+    doc["msg"] = "OTA window opened for " + String(UPDATE_OTA_WINDOW_MS / 1000) + "s";
     String out; serializeJson(doc, out);
     request->send(200, "application/json", out);
 }
+#endif
 
 // Empty (automatic) or a hostname / IP address. Also prevents HTML injection when the value is shown again.
 static bool isValidNtpServer(const String& value) {

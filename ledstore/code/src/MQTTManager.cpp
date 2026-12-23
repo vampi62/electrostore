@@ -120,7 +120,9 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
     topicBase   = String(MQTT_BASE_TOPIC) + "/" + topic;
     ledsTopic = topicBase + "/leds";
     statusTopic = topicBase + "/status";
-    updateTopic = topicBase + "/" + OTA_UPDATE_SUBTOPIC;
+#if UPDATE_ENABLE_HTTP_PULL
+    updateTopic = topicBase + "/" + UPDATE_MQTT_SUBTOPIC;
+#endif
 
     bool connected = mqttClient.connect(
         sessionName.c_str(),
@@ -134,7 +136,11 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
 
     if (connected) {
         mqttClient.subscribe(ledsTopic.c_str(), 1); // Subscribe to the LEDs topic with QoS 1
+        String subscribed = ledsTopic;
+#if UPDATE_ENABLE_HTTP_PULL
         mqttClient.subscribe(updateTopic.c_str(), 1);
+        subscribed += ", " + updateTopic;
+#endif
         // The online status carries the running firmware version and platform so the server can record them.
         // (the Last Will stays the plain string "offline")
         StaticJsonDocument<128> statusDoc;
@@ -144,7 +150,7 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
         String statusPayload;
         serializeJson(statusDoc, statusPayload);
         publish("status", statusPayload, true);
-        Logger::info("MQTT connected, subscribed to: " + ledsTopic + ", " + updateTopic);
+        Logger::info("MQTT connected, subscribed to: " + subscribed);
         return true;
     }
 

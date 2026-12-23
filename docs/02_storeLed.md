@@ -74,13 +74,13 @@ https://www.lidl.fr/p/parkside-casiers-a-tiroirs/p100377898
    - **WiFi Settings**: Enter your WiFi SSID and password
    - **MQTT Settings**: Enter your MQTT broker address, port, username, and password. The username must be the store's **MQTT name** (the broker only lets a store read/write its own topics). Tick **Use TLS** only if the broker is reached through a reverse proxy that terminates TLS (see below)
    - **User Settings**: Set a password to protect access to configuration pages
-   - **OTA Settings**: Enable OTA (Over-The-Air) updates for future firmware updates
+   - **Firmware Update**: Update the firmware from the browser (upload a `.bin` file), or open the OTA window to update it from PlatformIO
 
 5. Save the configuration. The ESP will restart and connect to your WiFi network.
 
 #### OTA Updates with PlatformIO
 
-After enabling OTA in the web interface, you can update the firmware wirelessly without USB connection.
+After opening the OTA window in the **Firmware Update** page of the web interface (it stays open 5 minutes), you can update the firmware wirelessly without USB connection.
 
 1. Find your ESP's IP address (check your router's DHCP table or the web interface)
 
@@ -114,6 +114,18 @@ After enabling OTA in the web interface, you can update the firmware wirelessly 
 
 **Note**: The ESP must be powered on and connected to the same network as your computer for OTA updates to work.
 
+#### Uploading a firmware file from the web interface
+
+The **Firmware Update** page of the ledstore (`http://<ip>/update`) has an *Upload a firmware file* form: pick the `firmware.bin` built for your board (or the `ledstore-<board>-<version>.bin` attached to a [GitHub release](https://github.com/vampi62/electrostore/releases)) and click *Upload & Install*. The file is written to the flash while it is received, then the ESP restarts on the new firmware. The page asks for the web interface credentials when some are set.
+
+The same endpoint can be used from a shell: `curl -u user:password -F "firmware=@firmware.bin" http://<ip>/update`.
+
+Requirements and limits:
+
+- Only one update runs at a time (browser upload, OTA window and remote update share the flash): a second one is refused until the first ends.
+- The file must be a `.bin` built for the same board family; a file that is not a valid ESP image, or too big for the free flash, is rejected and the running firmware is left untouched.
+- Like the other pages, the form is not protected in AP mode (authentication is disabled there to allow a reset).
+
 #### Remote updates from the web interface (no PlatformIO needed)
 
 A store running a firmware that supports it can be updated from ElectroStore itself:
@@ -144,7 +156,7 @@ The first LED on the WS2812B strip indicates the module status:
 | Cyan | WiFi connected successfully |
 | Purple blinking | MQTT connection failed |
 | Green | MQTT connected successfully |
-| Orange | Downloading / installing a remote firmware update |
+| Orange | Receiving / installing a firmware update (remote, browser upload or OTA) |
 
 ---
 
