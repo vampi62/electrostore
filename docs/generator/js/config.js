@@ -14,11 +14,25 @@ function collectConfig(formData) {
         enableVapid: document.getElementById('enableVapid').checked,
         useVault: document.getElementById('useVault').checked,
         appVersion: formData.get('appVersion') || 'latest',
+        // Mutual TLS between API / CRON / NOTIF / WORKER / Kafka (versions with the separate services only)
+        enableMtls: document.getElementById('enableMtls').checked && !isLegacyVersion(formData.get('appVersion') || 'latest'),
         
         // OAuth Providers
         oauthProviders: []
     };
     
+    // Local images (built from source, or already built on the Docker host)
+    if (config.appVersion === 'local') {
+        const value = (name, fallback) => (formData.get(name) || '').trim() || fallback;
+        config.local = {
+            build: formData.get('localMode') !== 'prebuilt',
+            repository: value('gitRepository', 'https://github.com/vampi62/electrostore.git'),
+            branch: value('gitBranch', 'main'),
+            imagePrefix: value('localImagePrefix', 'electrostore').toLowerCase().replace(/\/+$/, ''),
+            imageTag: value('localImageTag', 'local')
+        };
+    }
+
     // Traefik configuration
     if (config.useTraefik) {
         config.traefik = {

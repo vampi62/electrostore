@@ -47,6 +47,16 @@ These `.proto` files already play the same role `openapi/swagger.json` plays for
 
 Kafka topics are created with 3 partitions / replication factor 1 by the generator's init script (`docker exec electrostore-kafka ... kafka-topics.sh --create --topic ...` in `docs/generator/js/generators.js`) — adding a topic in code without adding the matching `--create --topic` line there means it only gets auto-created lazily (`KAFKA_AUTO_CREATE_TOPICS_ENABLE=true`) with default settings, not the intended partition count.
 
+### Mutual TLS (optional)
+
+Off by default (`Mtls:Enable`): with the whole stack on one Docker host the internal traffic never leaves the machine. When enabled, it covers the two internal channels above, and only them:
+
+- **gRPC**: the Kestrel endpoint named `Grpc` (`Kestrel:Endpoints:Grpc`, must be `https://`) requires a client certificate; the REST endpoint `Http` (port `5000`) is untouched. The client certificate must chain to a CA of `Mtls:CaCertPath` (custom root trust: the system store is ignored), be valid, carry the `clientAuth` EKU and, if `Mtls:AllowedClientNames` is set, have a CN or DNS SAN in that list. CRON / NOTIF / WORKER register their gRPC clients with a `SocketsHttpHandler` that always sends the service certificate and accepts the API certificate only if it chains to the same CA, has the `serverAuth` EKU and matches the host of `ApiServiceGrpcUrl`.
+- **Kafka**: `ClientConfig.WithMtls()` sets `security.protocol=SSL` + `ssl.ca/certificate/key.location`, with broker host name verification. The generated broker exposes a listener named `MTLS` (`ssl.client.auth=required`, PEM keystore/truststore); it is deliberately not named `SSL`, because the `apache/kafka` image's startup script then insists on JKS keystores with password files. Its controller and the `LOCAL` admin listener (healthcheck, topic creation) are bound to the container's loopback.
+- **Not covered**: the services' `/health` endpoints on port `5000` (container health checks, `StatusService`), the public REST API (reverse proxy), MQTT (own `Tls` option).
+
+The code lives in each service's `Extensions/MtlsExtensions.cs` (duplicated like `VaultConfigurationExtensions`: there is no shared library); the certificates are PEM files read once at startup (renewal = restart). Revocation is not checked: the private CA publishes no CRL. Certificates, generator output and per-platform mounting: [installation guide](../01_installation.md#internal-service-security-mtls).
+
 ### MQTT
 
 - **Commands to ESP modules always go through `electrostoreAPI`, never `electrostoreWORKER`.** E.g. `LedService` publishes directly to the broker on `electrostore/<store_mqtt_name>/leds` to drive the LedStorage LEDs.

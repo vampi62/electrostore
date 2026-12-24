@@ -12,10 +12,7 @@ services:`;
     // API Backend
     if (config.appVersion === 'local') {
         compose += `
-  api:
-    build:
-      context: ./electrostore/electrostoreAPI
-      dockerfile: Dockerfile`;
+  api:${generateLocalImage(config, 'api')}`;
     } else {
         compose += `
   api:
@@ -92,6 +89,9 @@ services:`;
     compose += `
     volumes:
       - ./config/api/appsettings.json:/app/config/appsettings.json:ro`;
+    if (isMtlsEnabled(config)) {
+        compose += `\n      - ./config/certs/api:/app/certs:ro`;
+    }
     
     if (!config.enableS3) {
         compose += `\n      - api-wwwroot:/app/wwwroot`;
@@ -114,10 +114,7 @@ services:`;
     // Frontend
     if (config.appVersion === 'local') {
         compose += `
-  frontend:
-    build:
-      context: ./electrostore/electrostoreFRONT
-      dockerfile: Dockerfile`;
+  frontend:${generateLocalImage(config, 'frontend')}`;
     } else {
         compose += `
   frontend:
@@ -190,10 +187,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  notif:
-    build:
-      context: ./electrostore/electrostoreNOTIF
-      dockerfile: Dockerfile`;
+  notif:${generateLocalImage(config, 'notif')}`;
         } else {
             compose += `
   notif:
@@ -221,7 +215,8 @@ services:`;
       api:
         condition: service_healthy
     volumes:
-      - ./config/notif/appsettings.json:/app/config/appsettings.json:ro
+      - ./config/notif/appsettings.json:/app/config/appsettings.json:ro${isMtlsEnabled(config) ? `
+      - ./config/certs/notif:/app/certs:ro` : ''}
     networks:
       electrostore:
         aliases:
@@ -234,10 +229,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  cron:
-    build:
-      context: ./electrostore/electrostoreCRON
-      dockerfile: Dockerfile`;
+  cron:${generateLocalImage(config, 'cron')}`;
         } else {
             compose += `
   cron:
@@ -265,7 +257,8 @@ services:`;
       api:
         condition: service_healthy
     volumes:
-      - ./config/cron/appsettings.json:/app/config/appsettings.json:ro
+      - ./config/cron/appsettings.json:/app/config/appsettings.json:ro${isMtlsEnabled(config) ? `
+      - ./config/certs/cron:/app/certs:ro` : ''}
     networks:
       electrostore:
         aliases:
@@ -278,10 +271,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  worker:
-    build:
-      context: ./electrostore/electrostoreWORKER
-      dockerfile: Dockerfile`;
+  worker:${generateLocalImage(config, 'worker')}`;
         } else {
             compose += `
   worker:
@@ -315,7 +305,8 @@ services:`;
 
         compose += `
     volumes:
-      - ./config/worker/appsettings.json:/app/config/appsettings.json:ro
+      - ./config/worker/appsettings.json:/app/config/appsettings.json:ro${isMtlsEnabled(config) ? `
+      - ./config/certs/worker:/app/certs:ro` : ''}
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       electrostore:
@@ -425,12 +416,34 @@ services:`;
     container_name: electrostore-kafka
     environment:
       - KAFKA_NODE_ID=1
-      - KAFKA_PROCESS_ROLES=broker,controller
+      - KAFKA_PROCESS_ROLES=broker,controller`;
+        if (isMtlsEnabled(config)) {
+            // The services connect to the "MTLS" listener (TLS + client certificate issued by the private CA).
+            // The listener is deliberately not named "SSL": the image's startup script would then require JKS
+            // keystores with passwords, while these PEM files are the same format as the other services' ones.
+            // CONTROLLER and LOCAL (used by the healthcheck and the topic creation of setup.sh) only listen on the
+            // container's loopback, so nothing is reachable in plain text from the network.
+            compose += `
+      - KAFKA_LISTENERS=MTLS://:9092,LOCAL://127.0.0.1:9094,CONTROLLER://127.0.0.1:9093
+      - KAFKA_ADVERTISED_LISTENERS=MTLS://kafka:9092,LOCAL://127.0.0.1:9094
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_INTER_BROKER_LISTENER_NAME=LOCAL
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,LOCAL:PLAINTEXT,MTLS:SSL
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@127.0.0.1:9093
+      - KAFKA_LISTENER_NAME_MTLS_SSL_CLIENT_AUTH=required
+      - KAFKA_LISTENER_NAME_MTLS_SSL_KEYSTORE_TYPE=PEM
+      - KAFKA_LISTENER_NAME_MTLS_SSL_KEYSTORE_LOCATION=/etc/kafka/certs/keystore.pem
+      - KAFKA_LISTENER_NAME_MTLS_SSL_TRUSTSTORE_TYPE=PEM
+      - KAFKA_LISTENER_NAME_MTLS_SSL_TRUSTSTORE_LOCATION=/etc/kafka/certs/ca.crt`;
+        } else {
+            compose += `
       - KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
       - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
       - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
       - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093`;
+        }
+        compose += `
       - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
       - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
       - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
@@ -440,12 +453,13 @@ services:`;
     volumes:
       - kafka-data:/var/lib/kafka/data
       - kafka-config:/mnt/shared/config
-      - kafka-secrets:/etc/kafka/secrets
+      - kafka-secrets:/etc/kafka/secrets${isMtlsEnabled(config) ? `
+      - ./config/certs/kafka:/etc/kafka/certs:ro` : ''}
     networks:
       - electrostore
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server ${getKafkaAdminBootstrap(config)} || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -483,6 +497,40 @@ volumes:`;
     return compose;
 }
 
+// Image of each service in local mode: name prefix/suffix and .env variables
+const LOCAL_SERVICES = {
+    api: { image: 'api', folder: 'electrostoreAPI', env: 'API' },
+    frontend: { image: 'front', folder: 'electrostoreFRONT', env: 'FRONTEND' },
+    notif: { image: 'notif', folder: 'electrostoreNOTIF', env: 'NOTIF' },
+    cron: { image: 'cron', folder: 'electrostoreCRON', env: 'CRON' },
+    worker: { image: 'worker', folder: 'electrostoreWORKER', env: 'WORKER' }
+};
+
+function getLocalImageName(config, service) {
+    return `${config.local.imagePrefix}/${LOCAL_SERVICES[service].image}`;
+}
+
+// Full "name:tag" of every local image
+function getLocalImageReferences(config) {
+    return Object.keys(LOCAL_SERVICES).map(service => `${getLocalImageName(config, service)}:${config.local.imageTag}`);
+}
+
+// "image" (+ "build" when built from source) lines of a service in local mode.
+// pull_policy: never: these names only exist on this host, they must not be fetched from a registry.
+function generateLocalImage(config, service) {
+    const { folder, env } = LOCAL_SERVICES[service];
+    let lines = `
+    image: \${${env}_IMAGE:-${getLocalImageName(config, service)}}:\${${env}_VERSION:-${config.local.imageTag}}
+    pull_policy: never`;
+    if (config.local.build) {
+        lines += `
+    build:
+      context: ./electrostore/${folder}
+      dockerfile: Dockerfile`;
+    }
+    return lines;
+}
+
 // Generate appsettings.json for API service
 function generateApiAppsettings(config) {
     const isLegacy = isLegacyVersion(config.appVersion);
@@ -497,7 +545,8 @@ function generateApiAppsettings(config) {
         "Kestrel": {
             "Endpoints": {
                 "Grpc": {
-                    "Url": "http://0.0.0.0:5001",
+                    // https once mTLS is enabled: the API then requires a client certificate on this endpoint only
+                    "Url": isMtlsEnabled(config) ? "https://0.0.0.0:5001" : "http://0.0.0.0:5001",
                     "Protocols": "Http2"
                 },
                 "Http": {
@@ -580,6 +629,7 @@ function generateApiAppsettings(config) {
         settings.Kafka = {
             "BootstrapServers": "kafka:9092"
         };
+        settings.Mtls = generateMtlsSettings(config, true);
 
         if (!config.enableLlm) {
             settings.Llm = {
@@ -744,7 +794,8 @@ function generateNotifAppsettings(config) {
         "ConsumerGroupId": "notif-service"
     };
 
-    settings.ApiServiceGrpcUrl = "http://electrostoreAPI:5001";
+    settings.ApiServiceGrpcUrl = getApiServiceGrpcUrl(config);
+    settings.Mtls = generateMtlsSettings(config, false);
 
     if (config.useVault) {
         settings.Vault = {
@@ -824,7 +875,8 @@ function generateCronAppsettings(config) {
         "CronConsumerGroupId": "cron-service-events"
     };
 
-    settings.ApiServiceGrpcUrl = "http://electrostoreAPI:5001";
+    settings.ApiServiceGrpcUrl = getApiServiceGrpcUrl(config);
+    settings.Mtls = generateMtlsSettings(config, false);
     settings.CronRefreshIntervalMinutes = 60;
     settings.AppLanguage = config.appLanguage;
 
@@ -896,7 +948,8 @@ function generateWorkerAppsettings(config) {
         };
     }
 
-    settings.ApiServiceGrpcUrl = "http://electrostoreAPI:5001";
+    settings.ApiServiceGrpcUrl = getApiServiceGrpcUrl(config);
+    settings.Mtls = generateMtlsSettings(config, false);
 
     if (config.useVault) {
         settings.Vault = {
@@ -929,12 +982,14 @@ function generateEnvFile(config) {
     env += `ENVIRONMENT=${config.appVersion == 'latest' ? 'Development' : 'Production'}\n\n`;
     
     env += `# Docker image versions\n`;
-    env += `API_VERSION=${config.appVersion}\n`;
-    env += `FRONTEND_VERSION=${config.appVersion}\n`;
-    
-    env += `NOTIF_VERSION=${config.appVersion}\n`;
-    env += `CRON_VERSION=${config.appVersion}\n`;
-    env += `WORKER_VERSION=${config.appVersion}\n`;
+    const imageTag = config.local ? config.local.imageTag : config.appVersion;
+    Object.keys(LOCAL_SERVICES).forEach(service => {
+        const prefix = LOCAL_SERVICES[service].env;
+        if (config.local) {
+            env += `${prefix}_IMAGE=${getLocalImageName(config, service)}\n`;
+        }
+        env += `${prefix}_VERSION=${imageTag}\n`;
+    });
     env += `KAFKA_VERSION=4.2.1\n`;
     
     if (config.useMariaDB) {
@@ -1000,17 +1055,54 @@ echo "====================================="
 echo ""
 
 `;
-    if (config.appVersion === 'local') {
+    if (config.local && config.local.build) {
+        const quote = value => `'${value.replace(/'/g, `'\\''`)}'`;
         script += `# Clone repository
 echo "Cloning ElectroStore repository..."
 if [ -d "electrostore" ]; then
-    echo "Repository already exists, skipping clone..."
+    echo "Folder 'electrostore' already exists, skipping clone: the images are built from its current content."
+    echo "Delete it to clone the repository and branch selected in the generator."
 else
-    git clone https://github.com/vampi62/electrostore.git
+    git clone --branch ${quote(config.local.branch)} ${quote(config.local.repository)} electrostore
 fi
 echo ""
 
-    `;
+echo "Building the images..."
+docker compose build
+echo ""
+
+`;
+    } else if (config.local) {
+        const images = getLocalImageReferences(config).join(' ');
+        script += `# Check the locally built images
+echo "Checking the local images..."
+for image in ${images}; do
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        echo "Image $image not found: build or tag it first."
+        exit 1
+    fi
+done
+echo ""
+
+`;
+    }
+
+    if (isMtlsEnabled(config)) {
+        // Before any "docker compose up": Kafka and the services mount their certificate folder at startup.
+        // The script runs as root in a temporary container (the Kafka image already ships OpenSSL) so that it can give
+        // each folder to the user of its container: 3216 for the ElectroStore images, 1000 for apache/kafka.
+        script += `# mTLS certificates of the internal services
+echo "Generating the mTLS certificates (private CA + one certificate per service)..."
+mkdir -p ./config/certs
+docker run --rm --user 0:0 --entrypoint sh \\
+    -e SERVICE_UID=3216 -e KAFKA_UID=1000 \\
+    -v "$PWD/config/certs:/certs" \\
+    -v "$PWD/generate-mtls-certs.sh:/generate-mtls-certs.sh:ro" \\
+    apache/kafka:\${KAFKA_VERSION:-4.2.1} /generate-mtls-certs.sh /certs
+echo "mTLS certificates ready in config/certs (keep config/certs/ca/ca.key safe: it is never mounted in a container)"
+echo ""
+
+`;
     }
 
     if (config.useVault) {
@@ -1133,9 +1225,13 @@ echo ""
     }
 
     if (!isLegacy) {
+        const kafkaBootstrap = getKafkaAdminBootstrap(config);
+        // Kafka is otherwise only started by the Garage step: without S3 the loop below would wait forever
         script += `# await Kafka readiness
+echo "Starting Kafka..."
+docker compose up -d kafka
 echo "Waiting for Kafka to be ready..."
-while ! docker exec electrostore-kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1; do
+while ! docker exec electrostore-kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server ${kafkaBootstrap} >/dev/null 2>&1; do
     echo "Kafka is not ready yet. Waiting..."
     sleep 5
 done
@@ -1143,9 +1239,9 @@ echo "Kafka is ready."
 
 # Configure Kafka topics
 echo "Configuring Kafka topics..."
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || echo "Topic 'notification-requests' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || echo "Topic 'cronjob-events' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || echo "Topic 'mqtt-user-events' already exists"
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || echo "Topic 'notification-requests' already exists"
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || echo "Topic 'cronjob-events' already exists"
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || echo "Topic 'mqtt-user-events' already exists"
 `;
     }
 
@@ -1266,6 +1362,140 @@ function getMqttPublicHost(config) {
     return config.mqtt.publicHost || ('mqtt.' + config.frontUrlObj.hostname);
 }
 
+// Mutual TLS between API / CRON / NOTIF / WORKER / Kafka (not available for the legacy all-in-one API)
+function isMtlsEnabled(config) {
+    return !!config.enableMtls && !isLegacyVersion(config.appVersion);
+}
+
+// gRPC URL of the API used by CRON / NOTIF / WORKER (https once mTLS is enabled: the API certificate is issued for "electrostoreAPI")
+function getApiServiceGrpcUrl(config) {
+    return isMtlsEnabled(config) ? "https://electrostoreAPI:5001" : "http://electrostoreAPI:5001";
+}
+
+// Bootstrap server used from inside the Kafka container (healthcheck, topic creation): with mTLS, the loopback-only LOCAL listener
+function getKafkaAdminBootstrap(config) {
+    return isMtlsEnabled(config) ? "127.0.0.1:9094" : "localhost:9092";
+}
+
+// "Mtls" section of a service's appsettings.json: the certificate folder is mounted on /app/certs
+function generateMtlsSettings(config, isApi) {
+    const settings = {
+        "Enable": isMtlsEnabled(config),
+        "CaCertPath": "/app/certs/ca.crt",
+        "CertPath": "/app/certs/tls.crt",
+        "KeyPath": "/app/certs/tls.key"
+    };
+    if (isApi) {
+        // Only these services may call the gRPC endpoint (common names given by generate-mtls-certs.sh)
+        settings.AllowedClientNames = ["electrostore-cron", "electrostore-notif", "electrostore-worker"];
+    }
+    return settings;
+}
+
+// Generate generate-mtls-certs.sh: private CA + one certificate per internal service (POSIX sh + OpenSSL).
+// setup.sh / setup.ps1 run it in a temporary container; it also works with a local OpenSSL (Kubernetes, Swarm...).
+function generateMtlsCertsScript(config) {
+    return `#!/bin/sh
+# Generates the private CA and the mutual TLS certificates of the ElectroStore internal services
+# (gRPC calls to electrostoreAPI and the Kafka broker). Needs OpenSSL 1.1.1 or later.
+#
+# Usage: ./generate-mtls-certs.sh [output_dir]        (default: ./config/certs)
+#
+# Output, one folder per service, each holding ca.crt + tls.crt + tls.key
+# (the same names as a Kubernetes TLS secret or a cert-manager Certificate):
+#   <output_dir>/ca/            ca.crt + ca.key: the private CA. Never mount ca.key in a container.
+#   <output_dir>/api/           electrostoreAPI (gRPC server, Kafka client)
+#   <output_dir>/cron/          electrostoreCRON (gRPC + Kafka client)
+#   <output_dir>/notif/         electrostoreNOTIF (gRPC + Kafka client)
+#   <output_dir>/worker/        electrostoreWORKER (gRPC + Kafka client)
+#   <output_dir>/kafka/         Kafka broker, plus keystore.pem (tls.key + tls.crt, the format Kafka reads)
+#
+# Running it again keeps the existing CA and certificates. Environment variables:
+#   RENEW=1            issue new service certificates with the existing CA (then restart the services)
+#   CA_DAYS            CA validity in days (default 3650)
+#   CERT_DAYS          service certificate validity in days (default 825)
+#   API_EXTRA_SANS     extra subjectAltName entries for the API certificate,
+#                      e.g. "DNS:electrostore-api.electrostore.svc.cluster.local"
+#   KAFKA_EXTRA_SANS   the same for the Kafka broker certificate
+#   SERVICE_UID        if set, owner given to the api/cron/notif/worker folders (3216 in the ElectroStore images)
+#   KAFKA_UID          if set, owner given to the kafka folder (1000 in the apache/kafka image)
+set -eu
+
+OUT="\${1:-./config/certs}"
+CA_DAYS="\${CA_DAYS:-3650}"
+CERT_DAYS="\${CERT_DAYS:-825}"
+RENEW="\${RENEW:-0}"
+
+umask 077
+mkdir -p "$OUT/ca"
+
+if [ -f "$OUT/ca/ca.key" ] && [ -f "$OUT/ca/ca.crt" ]; then
+    echo "Using the existing CA ($OUT/ca/ca.crt)"
+else
+    echo "Creating the ElectroStore internal CA..."
+    openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -sha256 \\
+        -keyout "$OUT/ca/ca.key" -out "$OUT/ca/ca.crt" -days "$CA_DAYS" \\
+        -subj "/O=ElectroStore/CN=ElectroStore internal CA" \\
+        -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \\
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \\
+        -addext "subjectKeyIdentifier=hash"
+fi
+
+# issue <folder> <common name> <subjectAltName>
+issue() {
+    dir="$OUT/$1"
+    # A certificate is kept only if it was issued by the current CA (a new CA re-issues everything).
+    if [ "$RENEW" != "1" ] && [ -f "$dir/tls.key" ] && [ -f "$dir/tls.crt" ] \\
+        && openssl verify -CAfile "$OUT/ca/ca.crt" "$dir/tls.crt" >/dev/null 2>&1; then
+        echo "Keeping the existing certificate of $2 ($dir/tls.crt)"
+        cp "$OUT/ca/ca.crt" "$dir/ca.crt"
+        return 0
+    fi
+    echo "Issuing the certificate of $2..."
+    mkdir -p "$dir"
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -sha256 \\
+        -keyout "$dir/tls.key" -out "$dir/tls.csr" -subj "/O=ElectroStore/CN=$2"
+    # Every certificate is used both as a server (gRPC endpoint, Kafka listener) and as a client.
+    cat > "$dir/tls.ext" <<EOF
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth,clientAuth
+subjectAltName=$3
+authorityKeyIdentifier=keyid
+subjectKeyIdentifier=hash
+EOF
+    openssl x509 -req -sha256 -in "$dir/tls.csr" -CA "$OUT/ca/ca.crt" -CAkey "$OUT/ca/ca.key" \\
+        -set_serial "0x$(openssl rand -hex 16)" -days "$CERT_DAYS" -extfile "$dir/tls.ext" -out "$dir/tls.crt"
+    rm -f "$dir/tls.csr" "$dir/tls.ext"
+    cp "$OUT/ca/ca.crt" "$dir/ca.crt"
+}
+
+# with_extra <subjectAltName> <extra entries>
+with_extra() {
+    if [ -n "$2" ]; then echo "$1,$2"; else echo "$1"; fi
+}
+
+issue api    electrostore-api    "$(with_extra "DNS:electrostoreAPI,DNS:api,DNS:electrostore-api,DNS:localhost" "\${API_EXTRA_SANS:-}")"
+issue cron   electrostore-cron   "DNS:electrostoreCRON,DNS:cron,DNS:electrostore-cron"
+issue notif  electrostore-notif  "DNS:electrostoreNOTIF,DNS:notif,DNS:electrostore-notif"
+issue worker electrostore-worker "DNS:electrostoreWORKER,DNS:worker,DNS:electrostore-worker"
+issue kafka  electrostore-kafka  "$(with_extra "DNS:kafka,DNS:electrostore-kafka,DNS:localhost" "\${KAFKA_EXTRA_SANS:-}")"
+cat "$OUT/kafka/tls.key" "$OUT/kafka/tls.crt" > "$OUT/kafka/keystore.pem"
+
+# The services run as non-root users inside read-only containers: give each one its own folder.
+if [ -n "\${SERVICE_UID:-}" ]; then
+    for service in api cron notif worker; do
+        chown -R "$SERVICE_UID:$SERVICE_UID" "$OUT/$service" 2>/dev/null || echo "Warning: could not change the owner of $OUT/$service"
+    done
+fi
+if [ -n "\${KAFKA_UID:-}" ]; then
+    chown -R "$KAFKA_UID:$KAFKA_UID" "$OUT/kafka" 2>/dev/null || echo "Warning: could not change the owner of $OUT/kafka"
+fi
+
+echo "mTLS certificates are ready in $OUT"
+`;
+}
+
 // Generate Mosquitto password file
 function generateMosquittoPasswd(config) {
     return `${config.mqtt.user}:${config.mqtt.password}
@@ -1286,14 +1516,46 @@ Write-Host "=====================================" -ForegroundColor Cyan
 Write-Host ""
 
 `;
-    if (config.appVersion === 'local') {
+    if (config.local && config.local.build) {
+        const quote = value => `'${value.replace(/'/g, "''")}'`;
         script += `# Clone repository
 Write-Host "Cloning ElectroStore repository..." -ForegroundColor Yellow
 if (Test-Path "electrostore") {
-    Write-Host "Repository already exists, skipping clone..." -ForegroundColor Yellow
+    Write-Host "Folder 'electrostore' already exists, skipping clone: the images are built from its current content." -ForegroundColor Yellow
+    Write-Host "Delete it to clone the repository and branch selected in the generator." -ForegroundColor Yellow
 } else {
-    git clone https://github.com/vampi62/electrostore.git
+    git clone --branch ${quote(config.local.branch)} ${quote(config.local.repository)} electrostore
+    if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 }
+Write-Host ""
+
+Write-Host "Building the images..." -ForegroundColor Yellow
+docker compose build
+if ($LASTEXITCODE -ne 0) { throw "Image build failed" }
+Write-Host ""
+
+`;
+    } else if (config.local) {
+        const images = getLocalImageReferences(config).map(image => `"${image}"`).join(', ');
+        script += `# Check the locally built images
+Write-Host "Checking the local images..." -ForegroundColor Yellow
+foreach ($image in @(${images})) {
+    if (-not (docker images -q $image)) { throw "Image $image not found: build or tag it first." }
+}
+Write-Host ""
+
+`;
+    }
+
+    if (isMtlsEnabled(config)) {
+        script += `# mTLS certificates of the internal services
+Write-Host "Generating the mTLS certificates (private CA + one certificate per service)..." -ForegroundColor Yellow
+$CertsPath = Join-Path $PWD "config/certs"
+New-Item -ItemType Directory -Force -Path $CertsPath | Out-Null
+$CertsScript = Join-Path $PWD "generate-mtls-certs.sh"
+docker run --rm --user 0:0 --entrypoint sh -e SERVICE_UID=3216 -e KAFKA_UID=1000 -v "\${CertsPath}:/certs" -v "\${CertsScript}:/generate-mtls-certs.sh:ro" apache/kafka:4.2.1 /generate-mtls-certs.sh /certs
+if ($LASTEXITCODE -ne 0) { throw "mTLS certificate generation failed" }
+Write-Host "mTLS certificates ready in config/certs (keep config/certs/ca/ca.key safe: it is never mounted in a container)" -ForegroundColor Green
 Write-Host ""
 
 `;
@@ -1416,19 +1678,25 @@ Write-Host ""
     }
 
     if (!isLegacy) {
+        const kafkaBootstrap = getKafkaAdminBootstrap(config);
         script += `# await Kafka readiness
+Write-Host "Starting Kafka..."
+docker compose up -d kafka
 Write-Host "Waiting for Kafka to be ready..."
 do {
     Start-Sleep -Seconds 5
-    $kafkaReady = docker exec electrostore-kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 2>$null
+    $kafkaReady = docker exec electrostore-kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server ${kafkaBootstrap} 2>$null
 } while ($LASTEXITCODE -ne 0)
 Write-Host "Kafka is ready."
 
 # Configure Kafka topics
 Write-Host "Configuring Kafka topics..."
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || Write-Host "Topic 'notification-requests' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || Write-Host "Topic 'cronjob-events' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server localhost:9092 --replication-factor 1 --partitions 3 || echo "Topic 'mqtt-user-events' already exists"
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'notification-requests' already exists" }
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'cronjob-events' already exists" }
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'mqtt-user-events' already exists" }
 `;
     }
 
@@ -1470,7 +1738,7 @@ Write-Host ""
 }
 
 // Generate README file
-function generateReadme(isLegacy) {
+function generateReadme(isLegacy, withMtls = false) {
 
     let readmeFile = `# ElectroStore - Docker Configuration
 
@@ -1491,6 +1759,11 @@ This file contains all necessary files to deploy ElectroStore with Docker.
     } else {
         readmeFile += `
 - \`config/api/appsettings.json\` : API configuration (includes NOTIF settings)`;
+    }
+
+    if (withMtls) {
+        readmeFile += `
+- \`generate-mtls-certs.sh\` : creates the private CA and the mTLS certificates of the internal services in \`config/certs/\` (run by setup.sh)`;
     }
 
 readmeFile += `

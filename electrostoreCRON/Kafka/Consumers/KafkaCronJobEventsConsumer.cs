@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Confluent.Kafka;
+using ElectrostoreCRON.Extensions;
 using ElectrostoreCRON.Kafka.Messages;
 using ElectrostoreCRON.Services.CronJobExecutionRegistry;
 using ElectrostoreCRON.Services.CronSchedulerService;
@@ -44,7 +45,7 @@ public partial class KafkaCronJobEventsConsumer : BackgroundService
             GroupId          = groupId,
             AutoOffsetReset  = AutoOffsetReset.Earliest,
             EnableAutoCommit = false,
-        };
+        }.WithMtls(_configuration);
 
         using var consumer = new ConsumerBuilder<string, string>(config).Build();
         consumer.Subscribe(Topic);

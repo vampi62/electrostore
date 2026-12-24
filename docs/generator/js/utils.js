@@ -110,11 +110,19 @@ async function downloadAllAsZip() {
         zip.file('config/mosquitto/mosquitto.acl', document.getElementById('mosquittoAclFile').textContent);
     }
     
+    // Add the mTLS certificate script if present (setup.sh runs it to fill config/certs)
+    const mtlsCertsScriptSection = document.getElementById('mtlsCertsScriptSection');
+    const withMtls = mtlsCertsScriptSection && !mtlsCertsScriptSection.classList.contains('hidden');
+    if (withMtls) {
+        zip.file('generate-mtls-certs.sh', document.getElementById('mtlsCertsScriptFile').textContent, { unixPermissions: 0o100755 });
+        zip.folder('config/certs');
+    }
+
     // Add README
-    zip.file('README.md', generateReadme(isLegacy));
+    zip.file('README.md', generateReadme(isLegacy, withMtls));
     
     // Generate ZIP
-    const content = await zip.generateAsync({ type: 'blob' });
+    const content = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
     
     // Download
     const url = window.URL.createObjectURL(content);

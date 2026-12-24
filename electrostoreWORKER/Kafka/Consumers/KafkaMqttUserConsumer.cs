@@ -1,6 +1,7 @@
 using Confluent.Kafka;
 using Docker.DotNet;
 using Docker.DotNet.Models;
+using ElectrostoreWORKER.Extensions;
 using ElectrostoreWORKER.Kafka.Messages;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -59,7 +60,7 @@ public class KafkaMqttUserConsumer : BackgroundService
             EnablePartitionEof  = true,
             SessionTimeoutMs = 60_000,
             HeartbeatIntervalMs = 15_000,
-        };
+        }.WithMtls(_configuration);
 
         using var consumer = BuildConsumer(config);
         consumer.Subscribe(Topic);

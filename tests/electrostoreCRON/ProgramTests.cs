@@ -165,6 +165,59 @@ public class ProgramTests
     }
 
     [Fact]
+    public void ConfigureGrpcClients_ShouldNotRegisterMtlsCertificates_WhenMtlsIsDisabled()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ApiServiceGrpcUrl"] = "http://electrostoreAPI:5001"
+        });
+
+        InvokePrivateStatic("ConfigureGrpcClients", builder);
+
+        Assert.DoesNotContain(builder.Services, d => d.ServiceType == typeof(ElectrostoreCRON.Extensions.MtlsCertificates));
+    }
+
+    [Fact]
+    public void ConfigureGrpcClients_ShouldRegisterMtlsCertificates_WhenMtlsIsEnabled()
+    {
+        using var pki = new ElectrostoreCRON.Tests.Extensions.TestPki();
+        var (caCertPath, certPath, keyPath) = pki.WritePemFiles(pki.Issue("electrostore-cron"));
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ApiServiceGrpcUrl"] = "https://electrostoreAPI:5001",
+            ["Mtls:Enable"] = "true",
+            ["Mtls:CaCertPath"] = caCertPath,
+            ["Mtls:CertPath"] = certPath,
+            ["Mtls:KeyPath"] = keyPath,
+        });
+
+        InvokePrivateStatic("ConfigureGrpcClients", builder);
+
+        using var provider = builder.Services.BuildServiceProvider();
+        Assert.Equal("CN=electrostore-cron", provider.GetRequiredService<ElectrostoreCRON.Extensions.MtlsCertificates>().Certificate.Subject);
+        Assert.NotNull(provider.GetService<ConfigGrpc.ConfigGrpcClient>());
+    }
+
+    [Fact]
+    public void ConfigureGrpcClients_ShouldThrow_WhenMtlsIsEnabledWithAnHttpGrpcUrl()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ApiServiceGrpcUrl"] = "http://electrostoreAPI:5001",
+            ["Mtls:Enable"] = "true",
+        });
+
+        var method = typeof(Program).GetMethod("ConfigureGrpcClients", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var ex = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, new object[] { builder }));
+
+        Assert.IsType<InvalidOperationException>(ex.InnerException);
+        Assert.Contains("ApiServiceGrpcUrl", ex.InnerException!.Message);
+    }
+
+    [Fact]
     public void ConfigureGrpcClients_ShouldThrow_WhenApiServiceGrpcUrlMissing()
     {
         var builder = WebApplication.CreateBuilder();

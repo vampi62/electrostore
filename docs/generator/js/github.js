@@ -19,6 +19,7 @@ async function loadGitHubTags() {
         if (select) {
             // Keep "latest" option and add tags
             select.innerHTML = '<option value="latest">latest (développement)</option><option value="local">local (build from source)</option>' + options;
+            handleVersionChange(); // the selection has been reset to "latest"
         }
     } catch (error) {
         console.error('Error loading GitHub tags:', error);

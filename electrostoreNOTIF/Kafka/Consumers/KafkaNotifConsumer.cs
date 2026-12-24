@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Confluent.Kafka;
+using ElectrostoreNOTIF.Extensions;
 using ElectrostoreNOTIF.Kafka.Messages;
 using ElectrostoreNOTIF.Services.EmailSenderService;
 using ElectrostoreNOTIF.Services.NotificationTemplateService;
@@ -52,7 +53,7 @@ public class KafkaNotifConsumer : BackgroundService
             EnablePartitionEof  = true,
             SessionTimeoutMs = 60_000,
             HeartbeatIntervalMs = 15_000,
-        };
+        }.WithMtls(_configuration);
         using var consumer = new ConsumerBuilder<string, string>(config)
             .SetErrorHandler((_, e) =>
                 _logger.LogError(
