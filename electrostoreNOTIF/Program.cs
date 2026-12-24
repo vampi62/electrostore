@@ -24,6 +24,7 @@ public static partial class Program
         AddScopes(builder);
 
         var app = builder.Build();
+        app.Services.GetService<MtlsCertificates>()?.LogStatus(app.Logger);
 
         MapHealthEndpoint(app);
 
@@ -75,15 +76,21 @@ public static partial class Program
     {
         var apiServiceGrpcUrl = builder.Configuration["ApiServiceGrpcUrl"]
             ?? throw new InvalidOperationException("ApiServiceGrpcUrl configuration is missing.");
+        // null unless Mtls:Enable: the clients then present this service's certificate and only trust the private CA
+        var mtlsCertificates = builder.Configuration.LoadMtlsForGrpcClients(apiServiceGrpcUrl);
+        if (mtlsCertificates is not null)
+        {
+            builder.Services.AddSingleton(mtlsCertificates);
+        }
 
         builder.Services.AddGrpcClient<ConfigGrpc.ConfigGrpcClient>(options =>
         {
             options.Address = new Uri(apiServiceGrpcUrl);
-        });
+        }).UseMtls(mtlsCertificates);
         builder.Services.AddGrpcClient<UsersGrpc.UsersGrpcClient>(options =>
         {
             options.Address = new Uri(apiServiceGrpcUrl);
-        });
+        }).UseMtls(mtlsCertificates);
     }
 
     private static void AddScopes(WebApplicationBuilder builder)

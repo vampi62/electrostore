@@ -167,6 +167,12 @@ function toggleStt() {
     document.getElementById('section-stt').style.display = enabled ? 'block' : 'none';
 }
 
+// Toggle internal mutual TLS
+function toggleMtls() {
+    const enabled = document.getElementById('enableMtls').checked;
+    document.getElementById('section-mtls').style.display = enabled ? 'block' : 'none';
+}
+
 // Toggle Traefik TLS
 function toggleTraefikTLS() {
     const enabled = document.getElementById('traefikTlsEnable').checked;
@@ -324,7 +330,7 @@ function handleVersionChange() {
     const maxAudioSizeField = document.getElementById('section-maxAudioSizeMB');
     const allowedAudioMimeTypesField = document.getElementById('section-allowedAudioMimeTypes');
     const vapidSubSection = document.querySelector('.sub-section:has(#enableVapid)');
-    const iaBucketNameField = document.getElementById('s3IaBucket').closest('.form-group');
+    const mtlsSection = document.getElementById('section-mtls-form');
 
     if (parcelSection) {
         parcelSection.style.display = isLegacy ? 'none' : 'block';
@@ -360,8 +366,13 @@ function handleVersionChange() {
         }
     }
 
-    if (iaBucketNameField) {
-        iaBucketNameField.style.display = isLegacy ? 'none' : '';
+    // Legacy versions have no CRON / NOTIF / WORKER / Kafka: nothing to secure with mTLS
+    if (mtlsSection) {
+        mtlsSection.style.display = isLegacy ? 'none' : 'block';
+        if (isLegacy) {
+            document.getElementById('enableMtls').checked = false;
+            toggleMtls();
+        }
     }
 }
 
@@ -398,6 +409,7 @@ function generateFiles() {
     const mosquittoConfig = config.useMQTT ? generateMosquittoConfig(config) : null;
     const mosquittoPasswd = config.useMQTT ? generateMosquittoPasswd(config) : null;
     const mosquittoAcl = config.useMQTT ? generateMosquittoAcl(config) : null;
+    const mtlsCertsScript = isMtlsEnabled(config) ? generateMtlsCertsScript(config) : null;
     
     const isLegacy = isLegacyVersion(config.appVersion);
     
@@ -413,12 +425,10 @@ function generateFiles() {
         if (notifSection) notifSection.style.display = 'none';
         if (cronSection) cronSection.style.display = 'none';
         if (workerSection) workerSection.style.display = 'none';
-        if (iaSection) iaSection.style.display = 'none';
     } else {
         if (notifSection) notifSection.style.display = 'block';
         if (cronSection) cronSection.style.display = 'block';
         if (workerSection) workerSection.style.display = 'block';
-        if (iaSection) iaSection.style.display = 'block';
         document.getElementById('notifAppsettingsFile').textContent = notifAppsettings;
         document.getElementById('cronAppsettingsFile').textContent = cronAppsettings;
         document.getElementById('workerAppsettingsFile').textContent = workerAppsettings;
@@ -454,6 +464,15 @@ function generateFiles() {
         mosquittoAclSection.classList.add('hidden');
     }
     
+    // Show or hide the mTLS certificate script
+    const mtlsCertsScriptSection = document.getElementById('mtlsCertsScriptSection');
+    if (mtlsCertsScript) {
+        document.getElementById('mtlsCertsScriptFile').textContent = mtlsCertsScript;
+        mtlsCertsScriptSection.classList.remove('hidden');
+    } else {
+        mtlsCertsScriptSection.classList.add('hidden');
+    }
+
     document.getElementById('appUrl').textContent = config.frontUrlObj.toString();
     
     document.getElementById('result').classList.remove('hidden');

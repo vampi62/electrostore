@@ -14,6 +14,8 @@ function collectConfig(formData) {
         enableVapid: document.getElementById('enableVapid').checked,
         useVault: document.getElementById('useVault').checked,
         appVersion: formData.get('appVersion') || 'latest',
+        // Mutual TLS between API / CRON / NOTIF / WORKER / Kafka (versions with the separate services only)
+        enableMtls: document.getElementById('enableMtls').checked && !isLegacyVersion(formData.get('appVersion') || 'latest'),
         
         // OAuth Providers
         oauthProviders: []

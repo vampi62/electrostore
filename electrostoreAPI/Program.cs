@@ -109,12 +109,15 @@ public partial class Program
             //options.Interceptors.Add<AuthInterceptor>();
             options.MaxReceiveMessageSize = 100 * 1024 * 1024; // 100 MB
         });
+        // Optional: CRON, NOTIF and WORKER must then present a certificate issued by the private CA on the gRPC endpoint
+        builder.AddMtlsGrpcServer();
 
         builder.Logging.AddFilter("LuckyPennySoftware.AutoMapper.License", LogLevel.None);
 
         AddAuthentication(builder, key);
 
         var app = builder.Build();
+        app.Services.GetService<MtlsCertificates>()?.LogStatus(app.Logger);
         ConfigurePipeline(app);
 
         // Skipped when generating the OpenAPI doc via the Swashbuckle CLI (dotnet swagger tofile),

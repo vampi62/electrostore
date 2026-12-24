@@ -643,6 +643,27 @@
                     </div>
                 </section>
 
+                <!-- Internal mutual TLS -->
+                <section class="form-section" id="section-mtls-form">
+                    <h2>Internal Service Security (mTLS)</h2>
+
+                    <div class="form-group checkbox-group">
+                        <label>
+                            <input type="checkbox" id="enableMtls" name="enableMtls" onchange="toggleMtls()">
+                            <strong>Enable mutual TLS between the backend services</strong> - the gRPC calls to the API and the Kafka connections are encrypted, and API, CRON, NOTIF, WORKER and Kafka each authenticate with their own certificate
+                        </label>
+                        <small class="help-text">Not needed when the whole stack runs on a single Docker host: the internal network never leaves the machine. Enable it when the services are spread over several hosts (Swarm, Kubernetes, Podman on several machines...) or share a network with other applications.</small>
+                    </div>
+
+                    <div class="conditional-section" id="section-mtls" style="display: none;">
+                        <p class="help-text" style="padding: 1rem; background: #e3f2fd; border-left: 4px solid #2196f3;">
+                            The certificates come from a private CA created by <code>generate-mtls-certs.sh</code> (run automatically by setup.sh, in a temporary container): they do not depend on the reverse proxy and are plain PEM files
+                            (<code>ca.crt</code>, <code>tls.crt</code>, <code>tls.key</code>, the layout of a Kubernetes TLS secret), mounted read-only in each container from <code>config/certs/&lt;service&gt;</code>.
+                            Certificates issued by cert-manager, Vault PKI or another CA can be mounted instead. The public REST API and the frontend are not affected.
+                        </p>
+                    </div>
+                </section>
+
                 <!-- JWT Configuration -->
                 <section class="form-section">
                     <h2>JWT Configuration</h2>
@@ -831,6 +852,20 @@
                     <p class="help-text" style="margin-top: 1rem; padding: 1rem; background: #fff3cd; border-left: 4px solid #ffc107;">
                         <strong>Important:</strong> This file must be placed in <code style="background: #f5f5f5; padding: 0.2rem 0.5rem;">config/mosquitto/mosquitto.passwd</code><br>
                         <strong>Note:</strong> The setup.sh script will automatically hash this password
+                    </p>
+                </div>
+
+                <div id="mtlsCertsScriptSection" class="file-output hidden">
+                    <div class="file-header">
+                        <h3>generate-mtls-certs.sh</h3>
+                        <button class="btn-copy" onclick="copyToClipboard('mtlsCertsScriptFile')">Copy</button>
+                    </div>
+                    <pre id="mtlsCertsScriptFile"></pre>
+                    <button class="btn-download" onclick="downloadFile('generate-mtls-certs.sh', 'mtlsCertsScriptFile')">Download</button>
+                    <p class="help-text" style="margin-top: 1rem; padding: 1rem; background: #fff3cd; border-left: 4px solid #ffc107;">
+                        <strong>Important:</strong> This file must be placed next to <code style="background: #f5f5f5; padding: 0.2rem 0.5rem;">setup.sh</code>, which runs it in a temporary container to create the CA and the certificates in <code style="background: #f5f5f5; padding: 0.2rem 0.5rem;">config/certs/</code><br>
+                        <strong>Renewal:</strong> run setup.sh's certificate step again with <code>-e RENEW=1</code>, then restart the services. The CA private key (<code>config/certs/ca/ca.key</code>) is never mounted in a container: keep it safe.<br>
+                        <strong>Kubernetes / Swarm:</strong> run <code>./generate-mtls-certs.sh</code> with a local OpenSSL, then create one secret per service from <code>config/certs/&lt;service&gt;</code> (mounted on <code>/app/certs</code>)
                     </p>
                 </div>
 

@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using ElectrostoreCRON.Extensions;
 
 namespace ElectrostoreCRON.Kafka.Producer;
 
@@ -11,7 +12,7 @@ public sealed class KafkaProducerService : IKafkaProducerService
     {
         _logger = logger;
         var bootstrapServers = configuration["Kafka:BootstrapServers"] ?? "kafka:9092";
-        var config = new ProducerConfig { BootstrapServers = bootstrapServers };
+        var config = new ProducerConfig { BootstrapServers = bootstrapServers }.WithMtls(configuration);
         _producer = new ProducerBuilder<string, string>(config).Build();
     }
 

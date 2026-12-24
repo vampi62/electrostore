@@ -162,6 +162,99 @@ Configure:
 - **Mount Point**: Mount point of the KV secrets engine (default: `secret`)
 - **Vault Container Name**: Docker container name (default: `vault`)
 
+### Internal Service Security (mTLS)
+
+**Enable mutual TLS between the backend services** (off by default)  
+Encrypts and authenticates the internal traffic: the gRPC calls of CRON, NOTIF and WORKER to the API (port `5001`) and the Kafka connections of all four services. Each service presents its own certificate, issued by a private CA, and only accepts peers whose certificate comes from that CA.
+
+Leave it off when the whole stack runs on a single Docker host: the `electrostore` network never leaves the machine. Enable it when the services are spread over several hosts (Swarm, Kubernetes, Podman on several machines) or share a network with other applications.
+
+What it does not cover:
+- the public REST API and the frontend: they stay behind your reverse proxy (Traefik or other), which keeps handling their HTTPS certificates;
+- MQTT: it has its own TLS option (see [MQTT Broker](#mqtt-broker-mosquitto));
+- the `/health` endpoints on port `5000`: they stay in plain HTTP so that the Docker / Kubernetes health checks and the API status page keep working without a client certificate. They only return a status string.
+
+#### What the generator changes
+
+- `generate-mtls-certs.sh` is added to the files. `setup.sh` / `setup.ps1` run it first, in a temporary container (the Kafka image already includes OpenSSL), and it writes to `config/certs/`:
+
+  | Folder | Content | Mounted in |
+  |---|---|---|
+  | `ca/` | `ca.crt`, `ca.key`: the private CA | never: keep `ca.key` safe |
+  | `api/`, `cron/`, `notif/`, `worker/` | `ca.crt`, `tls.crt`, `tls.key` | `/app/certs` of the service (read-only) |
+  | `kafka/` | the same, plus `keystore.pem` (`tls.key` + `tls.crt`) | `/etc/kafka/certs` of the broker (read-only) |
+
+  Each folder is owned by the user of its container (`3216` for the ElectroStore images, `1000` for `apache/kafka`), with `0600` permissions. Running the script again keeps the CA and the certificates that are still valid for it.
+- The `Mtls` section of each `appsettings.json` is enabled, the API's `Kestrel:Endpoints:Grpc:Url` becomes `https://0.0.0.0:5001` and `ApiServiceGrpcUrl` becomes `https://electrostoreAPI:5001` in CRON, NOTIF and WORKER.
+- Kafka gets an `MTLS` listener on port `9092` that requires a client certificate. Its controller and a `LOCAL` listener (`127.0.0.1:9094`, used by the health check and the topic creation of `setup.sh`) only listen on the container's loopback, so nothing is reachable in plain text from the network.
+
+#### Configuration reference
+
+| Key | Service | Default | Description |
+|---|---|---|---|
+| `Mtls:Enable` | all | `false` | Turns mTLS on for gRPC and Kafka |
+| `Mtls:CaCertPath` | all | `/app/certs/ca.crt` | PEM CA bundle the peers' certificates must be issued by (several CAs allowed, e.g. during a CA rotation) |
+| `Mtls:CertPath` / `Mtls:KeyPath` | all | `/app/certs/tls.crt` / `/app/certs/tls.key` | Certificate and private key (PEM) of the service |
+| `Mtls:AllowedClientNames` | API | `electrostore-cron`, `electrostore-notif`, `electrostore-worker` | Common names or DNS names of the client certificates accepted on the gRPC endpoint. Empty: any certificate of the CA |
+| `Kestrel:Endpoints:Grpc:Url` | API | `http://0.0.0.0:5001` | Must be `https://` when mTLS is on (the API refuses to start otherwise) |
+| `ApiServiceGrpcUrl` | CRON, NOTIF, WORKER | `http://electrostoreAPI:5001` | Must be `https://` when mTLS is on. Its host name must be in the API certificate |
+
+`Kafka:BootstrapServers` is unchanged (`kafka:9092`): its host name must be in the Kafka certificate. At startup each service logs its certificate's expiry date, with a warning in the last 30 days. A missing or unreadable file stops the service with the name of the setting in the error.
+
+#### Certificates
+
+`generate-mtls-certs.sh` (POSIX shell, OpenSSL 1.1.1 or later) creates ECDSA P-256 certificates. The CA is valid 10 years, the service certificates 825 days, and every certificate can be used both as a server and as a client. Default names:
+
+| Certificate | Common name | DNS names |
+|---|---|---|
+| API | `electrostore-api` | `electrostoreAPI`, `api`, `electrostore-api`, `localhost` (+ `API_EXTRA_SANS`) |
+| Kafka | `electrostore-kafka` | `kafka`, `electrostore-kafka`, `localhost` (+ `KAFKA_EXTRA_SANS`) |
+| CRON / NOTIF / WORKER | `electrostore-cron` / `-notif` / `-worker` | the service names |
+
+Environment variables of the script: `RENEW=1` (issue new service certificates with the existing CA), `CA_DAYS`, `CERT_DAYS`, `API_EXTRA_SANS` / `KAFKA_EXTRA_SANS` (e.g. `DNS:electrostore-api.electrostore.svc.cluster.local`), `SERVICE_UID` / `KAFKA_UID` (folder owners).
+
+**Renewal**: run the certificate step of `setup.sh` again with `-e RENEW=1` added to the `docker run` command, then restart the services (`docker compose restart`): the certificates are read at startup.
+
+**Using your own CA** (cert-manager, Vault PKI, step-ca...): any PEM certificate works if it is issued by a CA listed in `ca.crt`, has the `serverAuth` and `clientAuth` extended key usages, and has the right names: the API and Kafka certificates must contain the host names used to reach them, and the client certificates a common name or DNS name listed in `Mtls:AllowedClientNames`.
+
+#### Container platforms
+
+The services only read three PEM files, so the certificates can be provided by any platform:
+
+- **Docker Compose / Podman**: the generated `docker-compose.yml` bind-mounts `config/certs/<service>` (also works with `podman compose`; with rootless Podman the owner change of the script is mapped to the same sub-UIDs as the containers).
+- **Docker Swarm**: create one secret per file and give it to the right user, then point the `Mtls` paths at `/run/secrets/...`:
+  ```yaml
+  secrets:
+    api_ca: { file: ./config/certs/api/ca.crt }
+    api_cert: { file: ./config/certs/api/tls.crt }
+    api_key: { file: ./config/certs/api/tls.key }
+  services:
+    api:
+      secrets:
+        - { source: api_ca, target: api_ca.crt, uid: "3216", mode: 0400 }
+        - { source: api_cert, target: api_tls.crt, uid: "3216", mode: 0400 }
+        - { source: api_key, target: api_tls.key, uid: "3216", mode: 0400 }
+  # appsettings.json: "Mtls": { "Enable": true, "CaCertPath": "/run/secrets/api_ca.crt", "CertPath": "/run/secrets/api_tls.crt", "KeyPath": "/run/secrets/api_tls.key" }
+  ```
+- **Kubernetes / k3s**: run `./generate-mtls-certs.sh` with a local OpenSSL (add the in-cluster names with `API_EXTRA_SANS` / `KAFKA_EXTRA_SANS`), then create one secret per service and mount it on `/app/certs`:
+  ```bash
+  kubectl create secret generic electrostore-api-mtls \
+    --from-file=config/certs/api/ca.crt --from-file=config/certs/api/tls.crt --from-file=config/certs/api/tls.key
+  ```
+  ```yaml
+  spec:
+    securityContext:
+      fsGroup: 3216            # lets the container user read the secret files
+    containers:
+      - name: api
+        volumeMounts:
+          - { name: mtls, mountPath: /app/certs, readOnly: true }
+    volumes:
+      - name: mtls
+        secret: { secretName: electrostore-api-mtls, defaultMode: 0440 }
+  ```
+  A cert-manager `Certificate` (CA issuer, `usages: [digital signature, server auth, client auth]`, `privateKey: {algorithm: ECDSA, encoding: PKCS8}`) produces a secret with exactly these three keys. For a Kafka broker deployed with the same layout, `additionalOutputFormats: [{type: CombinedPEM}]` gives the `keystore.pem` equivalent (`tls-combined.pem`). With a managed Kafka (Strimzi...), keep its broker configuration and only make `Mtls:CaCertPath` contain its cluster CA.
+
 ### JWT Configuration
 
 Configure JSON Web Token authentication:
@@ -208,6 +301,7 @@ The generator creates:
 - **config/mosquitto/mosquitto.conf**: Mosquitto MQTT configuration (if enabled)
 - **config/mosquitto/mosquitto.passwd**: Mosquitto password file (if enabled)
 - **config/mosquitto/mosquitto.acl**: Mosquitto access control list, limits each store to its own topics (if enabled)
+- **generate-mtls-certs.sh**: creates the private CA and the internal services' certificates in `config/certs/` (if mTLS is enabled, run by the setup scripts)
 
 ## Deployment
 

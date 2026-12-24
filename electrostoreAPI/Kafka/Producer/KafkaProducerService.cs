@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using ElectrostoreAPI.Extensions;
 
 namespace ElectrostoreAPI.Kafka.Producer;
 
@@ -7,12 +8,14 @@ public sealed class KafkaProducerService : IKafkaProducerService
     private readonly IProducer<string, string> _producer;
     private readonly ILogger<KafkaProducerService> _logger;
     private readonly string _bootstrapServers;
+    private readonly MtlsSettings _mtls;
 
     public KafkaProducerService(IConfiguration configuration, ILogger<KafkaProducerService> logger)
     {
         _logger = logger;
         _bootstrapServers = configuration["Kafka:BootstrapServers"] ?? "kafka:9092";
-        var config = new ProducerConfig { BootstrapServers = _bootstrapServers };
+        _mtls = MtlsSettings.FromConfiguration(configuration);
+        var config = new ProducerConfig { BootstrapServers = _bootstrapServers }.WithMtls(_mtls);
         _producer = new ProducerBuilder<string, string>(config).Build();
     }
 
@@ -36,11 +39,11 @@ public sealed class KafkaProducerService : IKafkaProducerService
     {
         try
         {
-            using var adminClient = new AdminClientBuilder(new AdminClientConfig 
-            { 
+            using var adminClient = new AdminClientBuilder(new AdminClientConfig
+            {
                 BootstrapServers = _bootstrapServers,
                 SocketTimeoutMs = 5000
-            }).Build();
+            }.WithMtls(_mtls)).Build();
             
             var metadata = adminClient.GetMetadata(TimeSpan.FromSeconds(5));
             return Task.FromResult(metadata.Brokers.Count > 0);

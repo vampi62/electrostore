@@ -490,9 +490,44 @@ public class KafkaMqttUserConsumerTests
         IDockerClient dockerClient,
         IConsumer<string, string> consumerToUse) : KafkaMqttUserConsumer(configuration, logger, dockerClient)
     {
-        protected override IConsumer<string, string> BuildConsumer(ConsumerConfig config) => consumerToUse;
+        public ConsumerConfig? BuiltConfig { get; private set; }
+
+        protected override IConsumer<string, string> BuildConsumer(ConsumerConfig config)
+        {
+            BuiltConfig = config;
+            return consumerToUse;
+        }
 
         public Task RunExecuteAsync(CancellationToken ct) => ExecuteAsync(ct);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldConnectToKafkaInPlainText_WhenMtlsIsDisabled()
+    {
+        var consumer = new TestableKafkaMqttUserConsumer(new ConfigurationBuilder().Build(), _logger.Object, _dockerClient.Object, new Mock<IConsumer<string, string>>().Object);
+
+        await consumer.RunExecuteAsync(new CancellationToken(canceled: true));
+
+        Assert.NotNull(consumer.BuiltConfig);
+        Assert.Null(consumer.BuiltConfig.SecurityProtocol);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldConnectToKafkaWithItsClientCertificate_WhenMtlsIsEnabled()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Mtls:Enable"] = "true",
+        }).Build();
+        var consumer = new TestableKafkaMqttUserConsumer(configuration, _logger.Object, _dockerClient.Object, new Mock<IConsumer<string, string>>().Object);
+
+        await consumer.RunExecuteAsync(new CancellationToken(canceled: true));
+
+        Assert.NotNull(consumer.BuiltConfig);
+        Assert.Equal(SecurityProtocol.Ssl, consumer.BuiltConfig.SecurityProtocol);
+        Assert.Equal("/app/certs/ca.crt", consumer.BuiltConfig.SslCaLocation);
+        Assert.Equal("/app/certs/tls.crt", consumer.BuiltConfig.SslCertificateLocation);
+        Assert.Equal("/app/certs/tls.key", consumer.BuiltConfig.SslKeyLocation);
     }
 
     [Fact]
