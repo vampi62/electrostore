@@ -111,6 +111,12 @@ public class ApplicationDbContext : DbContext
             .HasIndex(f => new { f.version_ledstore_firmware, f.platform_ledstore_firmware })
             .IsUnique();
 
+        // Stored in UTC, but MySQL reads it back without a kind: the JSON would lose its "Z" and
+        // the browser would read it as local time.
+        modelBuilder.Entity<Stores>()
+            .Property(s => s.ota_expires_at_store)
+            .HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
         modelBuilder.Entity<UsersExternalLogins>()
             .HasIndex(l => new { l.provider, l.provider_subject })
             .IsUnique();
