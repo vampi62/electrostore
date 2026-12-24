@@ -40,7 +40,9 @@
 #define MQTT_NTP_MAX_LENGTH       100
 #define MQTT_MIN_VALID_EPOCH      1700000000UL    // any time before this means NTP is not synchronised yet
 #if defined(ESP8266)
-#define MQTT_TLS_RX_BUFFER        4096  // BearSSL buffers (RAM is limited on ESP8266)
+// BearSSL buffers (RAM is limited on ESP8266). RX must hold the largest TLS record sent by the broker, usually its
+// certificate chain: about 4.4 KB with the current Let's Encrypt chain.
+#define MQTT_TLS_RX_BUFFER        5120
 #define MQTT_TLS_TX_BUFFER        1024
 #endif
 

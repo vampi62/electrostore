@@ -112,6 +112,9 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
         }
 #if defined(ESP8266)
         secureClient.setX509Time(time(nullptr));
+        // The handshake needs about 20 KB of heap: logged to diagnose out of memory restarts.
+        Logger::info("Free heap before TLS: " + String(ESP.getFreeHeap()) +
+                     ", largest block: " + String(ESP.getMaxFreeBlockSize()));
 #endif
     }
     String mac = wifiManager->getMACAddress();
@@ -155,6 +158,13 @@ bool MQTTManager::connectToMQTT(const String& server, int port,
     }
 
     Logger::error("MQTT connection failed, rc=" + String(mqttClient.state()));
+#if defined(ESP8266)
+    if (mqttTls) {
+        char sslError[80] = "";
+        int code = secureClient.getLastSSLError(sslError, sizeof(sslError));
+        if (code) Logger::error("TLS error " + String(code) + ": " + sslError);
+    }
+#endif
     return false;
 }
 

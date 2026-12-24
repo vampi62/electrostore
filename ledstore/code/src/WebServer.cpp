@@ -133,7 +133,7 @@ void WebServer::setupRoutes() {
 }
 
 void WebServer::handleRoot(AsyncWebServerRequest *request) {
-    String html = R"(
+    String html = F(R"(
 <!DOCTYPE html>
 <html lang='en'>
     <head>
@@ -161,14 +161,14 @@ void WebServer::handleRoot(AsyncWebServerRequest *request) {
         <li><a href='/update'>Firmware Update</a></li>
     </ul>
     <div class='info'>
-        <b>Version:</b> ")";
+        <b>Version:</b> ")");
     html += VERSION;
-    html += R"("<br>
+    html += F(R"("<br>
         <b>credit:</b> Created by <b>vampi62</b>. Visit <a href='https://github.com/vampi62/electrostore'>Github Project</a> for more information.</b>
     </div>
 </body>
 </html>
-)";
+)");
 
     request->send(200, "text/html", html);
 }
@@ -214,33 +214,35 @@ void WebServer::handleWiFiPage(AsyncWebServerRequest *request) {
     String curSsid = wifiManager->getSsid();
     bool hasPwd = wifiManager->hasPassword();
     String html =
-        "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
+        String(F("<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<title>WiFi Settings</title><link rel='stylesheet' href='/style.css'>"
         "</head><body><h1>WiFi Settings</h1><div id='notification'></div>"
         "<div class='card'>"
         "<div class='fg'><label>SSID</label>"
-        "<input type='text' id='ssid' value='" + curSsid + "' maxlength='50'></div>"
-        "<div class='fg'><input type='checkbox' id='usePwd' onchange='tglPwd()' " +
+        "<input type='text' id='ssid' value='")) + curSsid + F("' maxlength='50'></div>"
+        "<div class='fg'><input type='checkbox' id='usePwd' onchange='tglPwd()' ") +
         String(hasPwd ? "checked" : "") +
-        "> Password required</div>"
+        F("> Password required</div>"
         "<div class='fg'><label>Password</label>"
-        "<input type='password' id='pwd' maxlength='50' " +
+        "<input type='password' id='pwd' maxlength='50' ") +
         String(hasPwd ? "placeholder='&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;'" : "disabled") +
-        "></div>"
+        F("></div>"
         "<button onclick='save()'>Save &amp; Restart</button></div>"
         "<a class='back' href='/'>&#8592; Back</a>"
         "<div class='card'>"
-        "<b>IP:</b> " + WiFi.localIP().toString() +
+        "<b>IP:</b> ") + WiFi.localIP().toString() +
         " &nbsp; <b>MAC:</b> " + WiFi.macAddress() +
-        "<br><b>Current SSID:</b> " + WiFi.SSID() +
-        " &nbsp; <b>Signal:</b> <span id='rssi'>" + String(WiFi.RSSI()) + " dBm</span>"
+        F("<br><b>Current SSID:</b> ") + WiFi.SSID() +
+        F(" &nbsp; <b>Signal:</b> <span id='rssi'>") + String(WiFi.RSSI()) + " dBm</span>";
+    html += "<br><b>Mode:</b> ";
 #if defined(ESP32)
-        "<br><b>Mode:</b> " + String(WiFi.getMode() == WIFI_MODE_AP ? "AP" : "STA") +
+    html += WiFi.getMode() == WIFI_MODE_AP ? "AP" : "STA";
 #elif defined(ESP8266)
-        "<br><b>Mode:</b> " + String(WiFi.getMode() == WIFI_AP ? "AP" : "STA") +
+    html += WiFi.getMode() == WIFI_AP ? "AP" : "STA";
 #endif
-        "</div>"
+    html +=
+        F("</div>"
         "<script src='/common.js'></script><script>"
         "function tglPwd(){var f=document.getElementById('pwd');"
         "f.disabled=!document.getElementById('usePwd').checked;f.value='';}"
@@ -249,7 +251,7 @@ void WebServer::handleWiFiPage(AsyncWebServerRequest *request) {
         "apiPost('/wifi',{ssid:s,password:p});}"
         "setInterval(function(){fetch('/status').then(function(r){return r.json()})"
         ".then(function(d){document.getElementById('rssi').innerText=d.wifiSignalStrength+' dBm';});},5000);"
-        "</script></body></html>";
+        "</script></body></html>");
     request->send(200, "text/html", html);
 }
 
@@ -270,37 +272,37 @@ void WebServer::handleAuthPage(AsyncWebServerRequest *request) {
     bool hasCred = (espPassword.length() > 0);
     bool isAP    = (wifiManager->getCurrentMode() == WIFI_CONN_AP);
     String html =
-        "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
+        F("<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<title>Access Management</title><link rel='stylesheet' href='/style.css'>"
-        "</head><body><h1>Access Management</h1><div id='notification'></div>";
+        "</head><body><h1>Access Management</h1><div id='notification'></div>");
     if (isAP)
-        html += "<div class='alert alert-warn'>&#9888; AP mode: authentication disabled.</div>";
+        html += F("<div class='alert alert-warn'>&#9888; AP mode: authentication disabled.</div>");
     else if (!hasCred)
-        html += "<div class='alert alert-info'>&#9432; No credentials configured. Free access.</div>";
+        html += F("<div class='alert alert-info'>&#9432; No credentials configured. Free access.</div>");
     html +=
-        "<div class='card'>"
+        F("<div class='card'>"
         "<div class='fg'><label>Username</label>"
         "<input type='text' id='usr' maxlength='50'></div>"
         "<div class='fg'><label>New password</label>"
         "<input type='password' id='np' maxlength='50'></div>"
         "<div class='fg'><label>Confirm password</label>"
-        "<input type='password' id='cp' maxlength='50'></div>";
+        "<input type='password' id='cp' maxlength='50'></div>");
     if (hasCred && !isAP)
-        html += "<div class='fg'><label>Old password</label>"
-                "<input type='password' id='op' maxlength='50'></div>";
+        html += F("<div class='fg'><label>Old password</label>"
+                "<input type='password' id='op' maxlength='50'></div>");
     html +=
-        "<button onclick='save()'>Save</button></div>"
+        F("<button onclick='save()'>Save</button></div>"
         "<a class='back' href='/'>&#8592; Back</a>"
         "<script src='/common.js'></script><script>"
         "function save(){"
         "var d={user:document.getElementById('usr').value,"
         "newpass:document.getElementById('np').value,"
-        "confirmpass:document.getElementById('cp').value};";
+        "confirmpass:document.getElementById('cp').value};");
     if (hasCred && !isAP)
-        html += "var op=document.getElementById('op');if(op)d.oldpass=op.value;";
-    html += "apiPost('/auth',d);}"
-            "</script></body></html>";
+        html += F("var op=document.getElementById('op');if(op)d.oldpass=op.value;");
+    html += F("apiPost('/auth',d);}"
+            "</script></body></html>");
     request->send(200, "text/html", html);
 }
 
@@ -346,10 +348,10 @@ void WebServer::handleSaveAuth(AsyncWebServerRequest *request) {
 // Badge of an update state: the same labels are used by the script of the page, keep them in step.
 static String updateBadge(UpdateState state) {
     switch (state) {
-        case UpdateState::Receiving: return "<span id='upState' class='badge badge-warn'>In progress</span>";
-        case UpdateState::Success:   return "<span id='upState' class='badge badge-ok'>Installed</span>";
-        case UpdateState::Failed:    return "<span id='upState' class='badge badge-err'>Failed</span>";
-        default:                     return "<span id='upState' class='badge badge-ok'>Ready</span>";
+        case UpdateState::Receiving: return F("<span id='upState' class='badge badge-warn'>In progress</span>");
+        case UpdateState::Success:   return F("<span id='upState' class='badge badge-ok'>Installed</span>");
+        case UpdateState::Failed:    return F("<span id='upState' class='badge badge-err'>Failed</span>");
+        default:                     return F("<span id='upState' class='badge badge-ok'>Ready</span>");
     }
 }
 
@@ -357,40 +359,40 @@ void WebServer::handleUpdatePage(AsyncWebServerRequest *request) {
     String lastErr = updater->lastError();
     String method  = updater->method();
     String html =
-        "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
+        String(F("<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<title>Firmware Update</title><link rel='stylesheet' href='/style.css'>"
         "</head><body><h1>Firmware Update</h1><div id='notification'></div>"
         "<div class='card'><h2>Status</h2>"
         "<p><b>Version:</b> " VERSION "</p>"
-        "<p><b>Update:</b> " + updateBadge(updater->state()) +
-        " <small id='upMethod'>" + (method.length() ? "(" + method + ")" : String("")) + "</small></p>"
-        "<div class='progress'><div class='progress-bar' id='upPb' style='width:" + String(updater->progress()) + "%'></div></div>"
-        "<p id='upErr' style='color:#e53935;font-size:13px'>" + lastErr + "</p></div>";
+        "<p><b>Update:</b> ")) + updateBadge(updater->state()) +
+        F(" <small id='upMethod'>") + (method.length() ? "(" + method + ")" : String("")) + F("</small></p>"
+        "<div class='progress'><div class='progress-bar' id='upPb' style='width:") + String(updater->progress()) + F("%'></div></div>"
+        "<p id='upErr' style='color:#e53935;font-size:13px'>") + lastErr + "</p></div>";
 
 #if UPDATE_ENABLE_WEB_UPLOAD
     if (updateUpload) {
         html +=
-            "<div class='card'><h2>Upload a firmware file</h2>"
+            F("<div class='card'><h2>Upload a firmware file</h2>"
             "<div class='fg'><label>Firmware (.bin)</label>"
             "<input type='file' id='fw' accept='.bin'>"
             "<small>Use the file built for this board. The device restarts once it is installed.</small></div>"
-            "<button id='upBtn' onclick='upload()'>Upload &amp; Install</button></div>";
+            "<button id='upBtn' onclick='upload()'>Upload &amp; Install</button></div>");
     }
 #endif
 #if UPDATE_ENABLE_ARDUINO_OTA
     if (updateOta) {
         bool winOpen = updateOta->isWindowOpen();
         html +=
-            "<div class='card'><h2>Wireless upload (PlatformIO)</h2>"
-            "<p><b>Window:</b> <span id='otaWin' class='badge " + String(winOpen ? "badge-ok'>Open" : "badge-err'>Closed") + "</span></p>"
-            "<p><b>Remaining:</b> <span id='otaRem'>" + String(updateOta->getRemainingSeconds()) + "</span> s</p>"
-            "<button class='btn-blue' onclick='openWin()'>Open OTA window (" + String(UPDATE_OTA_WINDOW_MS / 1000) + " s)</button></div>";
+            String(F("<div class='card'><h2>Wireless upload (PlatformIO)</h2>"
+            "<p><b>Window:</b> <span id='otaWin' class='badge ")) + String(winOpen ? "badge-ok'>Open" : "badge-err'>Closed") + F("</span></p>"
+            "<p><b>Remaining:</b> <span id='otaRem'>") + String(updateOta->getRemainingSeconds()) + F("</span> s</p>"
+            "<button class='btn-blue' onclick='openWin()'>Open OTA window (") + String(UPDATE_OTA_WINDOW_MS / 1000) + " s)</button></div>";
     }
 #endif
 
     html +=
-        "<a class='back' href='/'>&#8592; Back</a>"
+        F("<a class='back' href='/'>&#8592; Back</a>"
         "<script src='/common.js'></script><script>"
         "var uploading=false;"
         "var ST={idle:['Ready','badge-ok'],receiving:['In progress','badge-warn'],success:['Installed','badge-ok'],failed:['Failed','badge-err']};"
@@ -403,12 +405,12 @@ void WebServer::handleUpdatePage(AsyncWebServerRequest *request) {
         "var rem=document.getElementById('otaRem');if(rem)rem.innerText=d.OTARemainingTime||0;"
         "var w=document.getElementById('otaWin');if(w){w.className='badge '+(d.OTAWait?'badge-ok':'badge-err');w.innerText=d.OTAWait?'Open':'Closed';}"
         "}).catch(function(){});}"
-        "setInterval(refresh,2000);";
+        "setInterval(refresh,2000);");
 #if UPDATE_ENABLE_ARDUINO_OTA
-    html += "function openWin(){apiPost('/ota',{},function(){setTimeout(refresh,500)});}";
+    html += F("function openWin(){apiPost('/ota',{},function(){setTimeout(refresh,500)});}");
 #endif
 #if UPDATE_ENABLE_WEB_UPLOAD
-    html += R"JS(
+    html += F(R"JS(
 function waitReboot(){setTimeout(function poll(){fetch('/status',{cache:'no-store'}).then(function(){location.href='/';}).catch(function(){setTimeout(poll,1500);});},6000);}
 function upload(){
   var f=document.getElementById('fw').files[0],btn=document.getElementById('upBtn');
@@ -430,9 +432,9 @@ function upload(){
   x.onerror=function(){uploading=false;btn.disabled=false;showNotification('Connection lost during the upload',false);};
   x.send(fd);
 }
-)JS";
+)JS");
 #endif
-    html += "</script></body></html>";
+    html += F("</script></body></html>");
     request->send(200, "text/html", html);
 }
 
@@ -445,7 +447,7 @@ void WebServer::handleOpenOtaWindow(AsyncWebServerRequest *request) {
     updateOta->openWindow(UPDATE_OTA_WINDOW_MS);
     StaticJsonDocument<96> doc;
     doc["status"] = "ok";
-    doc["msg"] = "OTA window opened for " + String(UPDATE_OTA_WINDOW_MS / 1000) + "s";
+    doc["msg"] = String(F("OTA window opened for ")) + String(UPDATE_OTA_WINDOW_MS / 1000) + "s";
     String out; serializeJson(doc, out);
     request->send(200, "application/json", out);
 }
@@ -472,44 +474,44 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
     String ca        = mqttManager->getCa();
     String ntp       = mqttManager->getNtpServer();
     String badge = connected
-        ? "<span class='badge badge-ok'>Connected</span>"
-        : "<span class='badge badge-err'>Disconnected</span>";
+        ? F("<span class='badge badge-ok'>Connected</span>")
+        : F("<span class='badge badge-err'>Disconnected</span>");
     String html =
-        "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
+        String(F("<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<title>MQTT Settings</title><link rel='stylesheet' href='/style.css'>"
         "</head><body><h1>MQTT Settings</h1><div id='notification'></div>"
-        "<div class='card'><b>Status:</b> " + badge + "</div>"
+        "<div class='card'><b>Status:</b> ")) + badge + F("</div>"
         "<div class='card'>"
         "<div class='fg'><label>Server</label>"
-        "<input type='text' id='ms' value='" + server + "' maxlength='100' placeholder='192.168.x.x or hostname'></div>"
+        "<input type='text' id='ms' value='") + server + F("' maxlength='100' placeholder='192.168.x.x or hostname'></div>"
         "<div class='fg'><label>Port</label>"
-        "<input type='number' id='mp' value='" + String(port > 0 ? port : (tls ? MQTT_DEFAULT_TLS_PORT : MQTT_DEFAULT_PORT)) + "' min='1' max='65535'></div>"
-        "<div class='fg'><label><input type='checkbox' id='mtls' onchange='tglTls()'" + String(tls ? " checked" : "") + "> Use TLS (encrypted connection)</label>"
+        "<input type='number' id='mp' value='") + String(port > 0 ? port : (tls ? MQTT_DEFAULT_TLS_PORT : MQTT_DEFAULT_PORT)) + F("' min='1' max='65535'></div>"
+        "<div class='fg'><label><input type='checkbox' id='mtls' onchange='tglTls()'") + String(tls ? " checked" : "") + F("> Use TLS (encrypted connection)</label>"
         "<small>Optional. Enable it when the broker is reached through a reverse proxy that terminates TLS "
         "(e.g. Traefik with Let&#39;s Encrypt, port 8883): no certificate upload is needed. "
         "The server name must match the certificate, so use a hostname (not an IP address).</small></div>"
         "<div id='tlsBox'><div class='fg'><label>NTP server <small>(optional)</small></label>"
-        "<input type='text' id='mntp' value='" + ntp + "' maxlength='" + String(MQTT_NTP_MAX_LENGTH) + "' placeholder='Empty: from DHCP, else " MQTT_NTP_SERVER_1 "'>"
+        "<input type='text' id='mntp' value='") + ntp + "' maxlength='" + String(MQTT_NTP_MAX_LENGTH) + F("' placeholder='Empty: from DHCP, else " MQTT_NTP_SERVER_1 "'>"
         "<small>Used to set the clock, needed to check the certificate.</small></div>"
         "<div class='fg'><label>Custom CA certificate (PEM) <small>(optional)</small></label>"
-        "<textarea id='mca' rows='6' maxlength='" + String(MQTT_CA_MAX_LENGTH) + "' placeholder='Leave empty to trust the Let&#39;s Encrypt root (ISRG Root X1)'>" + ca + "</textarea></div></div>"
+        "<textarea id='mca' rows='6' maxlength='") + String(MQTT_CA_MAX_LENGTH) + F("' placeholder='Leave empty to trust the Let&#39;s Encrypt root (ISRG Root X1)'>") + ca + F("</textarea></div></div>"
         "<div class='fg'><label>User</label>"
-        "<input type='text' id='mu' value='" + user + "' maxlength='50'></div>"
-        "<div class='fg'>";
+        "<input type='text' id='mu' value='") + user + F("' maxlength='50'></div>"
+        "<div class='fg'>");
     if (hasPwd) {
         html +=
-            "<input type='checkbox' id='chgPwd' onchange='tglPwd()'> Change password<br>"
+            F("<input type='checkbox' id='chgPwd' onchange='tglPwd()'> Change password<br>"
             "<input type='password' id='mpwd' maxlength='50' "
-            "placeholder='&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;' disabled>";
+            "placeholder='&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;' disabled>");
     } else {
-        html += "<label>Password</label><input type='password' id='mpwd' maxlength='50'>";
+        html += F("<label>Password</label><input type='password' id='mpwd' maxlength='50'>");
     }
     html +=
-        "</div>"
-        "<div class='fg'><label>Topic <small>(without prefix &quot;" +
-        String(MQTT_BASE_TOPIC) + "/&quot;)</small></label>"
-        "<input type='text' id='mt' value='" + topic + "' maxlength='100'></div>"
+        String(F("</div>"
+        "<div class='fg'><label>Topic <small>(without prefix &quot;")) +
+        String(MQTT_BASE_TOPIC) + F("/&quot;)</small></label>"
+        "<input type='text' id='mt' value='") + topic + F("' maxlength='100'></div>"
         "<button onclick='save()'>Save &amp; Connect</button></div>"
         "<a class='back' href='/'>&#8592; Back</a>"
         "<script src='/common.js'></script><script>"
@@ -518,8 +520,8 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
         "function tglTls(){var on=document.getElementById('mtls').checked;"
         "document.getElementById('tlsBox').style.display=on?'block':'none';"
         "var p=document.getElementById('mp');"
-        "if(on&&p.value=='" + String(MQTT_DEFAULT_PORT) + "')p.value='" + String(MQTT_DEFAULT_TLS_PORT) + "';"
-        "else if(!on&&p.value=='" + String(MQTT_DEFAULT_TLS_PORT) + "')p.value='" + String(MQTT_DEFAULT_PORT) + "';}"
+        "if(on&&p.value=='") + String(MQTT_DEFAULT_PORT) + "')p.value='" + String(MQTT_DEFAULT_TLS_PORT) + F("';"
+        "else if(!on&&p.value=='") + String(MQTT_DEFAULT_TLS_PORT) + "')p.value='" + String(MQTT_DEFAULT_PORT) + F("';}"
         "tglTls();"
         "function save(){"
         "var d={server:document.getElementById('ms').value,"
@@ -528,16 +530,16 @@ void WebServer::handleMQTTPage(AsyncWebServerRequest *request) {
         "topic:document.getElementById('mt').value,"
         "tls:document.getElementById('mtls').checked?'1':'0',"
         "ca:document.getElementById('mca').value,"
-        "ntp:document.getElementById('mntp').value};";
+        "ntp:document.getElementById('mntp').value};");
     if (hasPwd) {
         html +=
-            "var chg=document.getElementById('chgPwd')&&document.getElementById('chgPwd').checked;"
-            "if(chg){d.changePassword='1';d.password=document.getElementById('mpwd').value;}";
+            F("var chg=document.getElementById('chgPwd')&&document.getElementById('chgPwd').checked;"
+            "if(chg){d.changePassword='1';d.password=document.getElementById('mpwd').value;}");
     } else {
-        html += "d.changePassword='1';d.password=document.getElementById('mpwd').value;";
+        html += F("d.changePassword='1';d.password=document.getElementById('mpwd').value;");
     }
-    html += "apiPost('/mqtt',d);}"
-            "</script></body></html>";
+    html += F("apiPost('/mqtt',d);}"
+            "</script></body></html>");
     request->send(200, "text/html", html);
 }
 
@@ -603,8 +605,7 @@ void WebServer::handleSaveMQTT(AsyncWebServerRequest *request) {
     request->send(200, "application/json", out);
 }
 
-void WebServer::handleSendStyle(AsyncWebServerRequest *request) {
-    String html = R"(
+static const char STYLE_CSS[] PROGMEM = R"(
     body{font-family:Arial,sans-serif;background:#f4f4f9;color:#333;margin:0;padding:20px}
 h1{text-align:center;color:#4CAF50}
 h2{color:#4CAF50;font-size:1.05em;margin:0 0 14px}
@@ -639,11 +640,12 @@ button:hover{background:#45a049}
 .footer a{color:#4CAF50}
 
     )";
-    request->send(200, "text/css", html);
+
+void WebServer::handleSendStyle(AsyncWebServerRequest *request) {
+    request->send(200, "text/css", reinterpret_cast<const uint8_t*>(STYLE_CSS), sizeof(STYLE_CSS) - 1);
 }
 
-void WebServer::handleSendJS(AsyncWebServerRequest *request) {
-    String html = R"(
+static const char COMMON_JS[] PROGMEM = R"(
     function showNotification(msg,ok){
   var n=document.getElementById('notification');
   if(!n)return;
@@ -666,7 +668,9 @@ function apiPost(url,data,cb){
     .catch(function(e){showNotification('Error: '+e.message,false);});
 }
 )";
-    request->send(200, "application/javascript", html);
+
+void WebServer::handleSendJS(AsyncWebServerRequest *request) {
+    request->send(200, "application/javascript", reinterpret_cast<const uint8_t*>(COMMON_JS), sizeof(COMMON_JS) - 1);
 }
 
 void WebServer::handleNotFound(AsyncWebServerRequest *request) {
