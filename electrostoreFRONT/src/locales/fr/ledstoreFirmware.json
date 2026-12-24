@@ -24,6 +24,6 @@
 	"ChooseFile": "Choisir un fichier",
 	"NoFile": "Aucun fichier sélectionné",
 	"FileRequired": "Fichier firmware requis",
-	"FileExtension": "Le fichier doit être un fichier .bin",
+	"FileExtension": "Le fichier doit être un fichier .bin (ou .bin.gz pour ESP8266)",
 	"Download": "Télécharger"
 }

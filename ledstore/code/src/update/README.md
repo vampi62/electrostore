@@ -89,5 +89,6 @@ task, the others in `loop()`).
 - Don't name a file of the project `Update.h`, `Updater.h` or `ArduinoOTA.h`: it would hide the framework's.
 - `UpdateConfig.h` reads the project's `config.h` and `Logger.h` when they exist, so the module also builds in a
   project that has neither (it then logs on `Serial`).
-- ESP8266: the image is written at the end of the free flash, so the module needs room for a second copy of the
-  firmware (not possible on a 1 MB board).
+- ESP8266: the new image is written at the end of the free flash, next to the running one. On a 1 MB board it only
+  fits compressed: send `firmware.bin.gz` (every method accepts it, the bootloader decompresses it) and keep the
+  firmware small. See `esp8266_ota_gzip.py` in this project.

@@ -101,10 +101,12 @@ const firmwareDownload = async() => {
 	}
 	try {
 		const blob = await ledstoreFirmwaresStore.downloadLedstoreFirmware(firmwareId.value);
+		// A gzipped esp8266 image keeps its extension: it cannot be flashed by USB like a plain .bin.
+		const isGzip = new Uint8Array(await blob.slice(0, 1).arrayBuffer())[0] === 0x1f;
 		const url = URL.createObjectURL(blob);
 		const link = document.createElement("a");
 		link.href = url;
-		link.setAttribute("download", `ledstore-${firmware.platform_ledstore_firmware}-${firmware.version_ledstore_firmware}.bin`);
+		link.setAttribute("download", `ledstore-${firmware.platform_ledstore_firmware}-${firmware.version_ledstore_firmware}.bin${isGzip ? ".gz" : ""}`);
 		document.body.appendChild(link);
 		link.click();
 		link.remove();
@@ -152,7 +154,7 @@ const createSchema = () => {
 		.test("is-sha256", t("ledstoreFirmware.Sha256Invalid"), (value) => !value || /^[A-Fa-f0-9]{64}$/.test(value));
 	shape.firmware = Yup.mixed()
 		.test("required", t("ledstoreFirmware.FileRequired"), (value) => !!value)
-		.test("extension", t("ledstoreFirmware.FileExtension"), (value) => !value || (value as File).name.toLowerCase().endsWith(".bin"));
+		.test("extension", t("ledstoreFirmware.FileExtension"), (value) => !value || /\.bin(\.gz)?$/i.test((value as File).name));
 	return Yup.object().shape(shape);
 };
 
@@ -205,7 +207,7 @@ useTabGuard(ledstoreFirmwaresStore, () => firmwareId.value, "ledstoreFirmwareEdi
 						{{ $t('ledstoreFirmware.ChooseFile') }}
 					</button>
 					<span class="text-sm text-gray-600">{{ selectedFileName || $t('ledstoreFirmware.NoFile') }}</span>
-					<input ref="fileInputRef" type="file" accept=".bin,application/octet-stream" class="hidden" @change="onFirmwareFileChange" />
+					<input ref="fileInputRef" type="file" accept=".bin,.gz,application/octet-stream" class="hidden" @change="onFirmwareFileChange" />
 				</div>
 			</template>
 		</FormContainer>

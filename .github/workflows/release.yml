@@ -88,6 +88,8 @@ jobs:
             env_name=${env_name#ledstore-}
             env_name=${env_name%-firmware}
             cp "$f" "release-assets/ledstore-${env_name}-${VERSION}.bin"
+            # esp8266 only: the compressed image to use for over the air updates
+            if [ -e "$f.gz" ]; then cp "$f.gz" "release-assets/ledstore-${env_name}-${VERSION}.bin.gz"; fi
           done
           ls -la release-assets
 
@@ -120,7 +122,7 @@ jobs:
             echo
             echo "## Ledstore firmwares"
             echo
-            for f in release-assets/*.bin; do
+            for f in release-assets/*.bin release-assets/*.bin.gz; do
               [ -e "$f" ] || continue
               echo "- \`$(basename "$f")\`"
             done
@@ -139,7 +141,7 @@ jobs:
         with:
           token: ${{ github.token }}
           bodyFile: release-body.md
-          artifacts: release-assets/*.bin
+          artifacts: release-assets/*.bin,release-assets/*.bin.gz
           draft: false
           prerelease: false
           generateReleaseNotes: true

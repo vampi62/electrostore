@@ -78,6 +78,9 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: ledstore-${{ matrix.env }}-firmware
-        path: ledstore/code/.pio/build/${{ matrix.env }}/firmware.bin
+        # firmware.bin.gz only exists for esp8266: the file to use for its over the air updates
+        path: |
+          ledstore/code/.pio/build/${{ matrix.env }}/firmware.bin
+          ledstore/code/.pio/build/${{ matrix.env }}/firmware.bin.gz
         if-no-files-found: error
         retention-days: 7

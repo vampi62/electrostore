@@ -3,6 +3,9 @@
 #if UPDATE_ENABLE_WEB_UPLOAD
 
 #include <ArduinoJson.h>
+#if defined(ESP8266)
+  #include <Updater.h>
+#endif
 
 // State of one upload request. Allocated with calloc(): the web server frees _tempObject with free().
 struct UpdateWebUpload::Upload {
@@ -13,9 +16,13 @@ struct UpdateWebUpload::Upload {
     char     message[UPDATE_ERROR_MAX_LENGTH];
 };
 
+// A .bin.gz is accepted on ESP8266 only (its bootloader decompresses it).
 static bool hasBinExtension(const String& filename) {
     String lower = filename;
     lower.toLowerCase();
+#if defined(ESP8266)
+    if (lower.endsWith(".bin.gz")) return true;
+#endif
     return lower.endsWith(".bin");
 }
 
@@ -60,6 +67,10 @@ void UpdateWebUpload::startUpload(AsyncWebServerRequest* request, Upload* upload
     if (!core.tryAcquire(name())) {
         return reject(upload, 409, "Another update is already in progress");
     }
+#if defined(ESP8266)
+    // Written from the web server callbacks, where the Updater must not yield (it would crash).
+    Update.runAsync(true);
+#endif
     if (!core.beginFlash(total)) {
         String reason = core.flashError();
         core.release(false, reason);

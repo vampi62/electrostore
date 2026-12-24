@@ -374,8 +374,8 @@ void WebServer::handleUpdatePage(AsyncWebServerRequest *request) {
     if (updateUpload) {
         html +=
             F("<div class='card'><h2>Upload a firmware file</h2>"
-            "<div class='fg'><label>Firmware (.bin)</label>"
-            "<input type='file' id='fw' accept='.bin'>"
+            "<div class='fg'><label>Firmware (.bin, or .bin.gz on ESP8266)</label>"
+            "<input type='file' id='fw' accept='.bin,.gz'>"
             "<small>Use the file built for this board. The device restarts once it is installed.</small></div>"
             "<button id='upBtn' onclick='upload()'>Upload &amp; Install</button></div>");
     }
@@ -415,7 +415,7 @@ function waitReboot(){setTimeout(function poll(){fetch('/status',{cache:'no-stor
 function upload(){
   var f=document.getElementById('fw').files[0],btn=document.getElementById('upBtn');
   if(!f){showNotification('Select a .bin file first',false);return;}
-  if(!/\.bin$/i.test(f.name)){showNotification('The file must be a .bin firmware',false);return;}
+  if(!/\.bin(\.gz)?$/i.test(f.name)){showNotification('The file must be a .bin firmware',false);return;}
   if(!confirm('Install '+f.name+' ('+Math.round(f.size/1024)+' KB) and restart the device?'))return;
   var fd=new FormData();fd.append('firmware',f,f.name);
   var x=new XMLHttpRequest();

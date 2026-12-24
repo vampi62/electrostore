@@ -16,6 +16,8 @@ public class LedstoreFirmwareService : ILedstoreFirmwareService
 {
     // First byte of an ESP32 / ESP8266 application image (esp_image_header_t.magic).
     private const byte EspImageMagic = 0xE9;
+    // The ESP8266 bootloader also installs a gzipped image, the only kind that fits for an update on a 1 MB flash.
+    private const string GzipExtension = ".bin.gz";
     private const string FirmwarePath = "ledstoreFirmwares";
     private const string NotFoundMessage = "Firmware not found";
 
@@ -61,9 +63,12 @@ public class LedstoreFirmwareService : ILedstoreFirmwareService
         {
             throw new ArgumentException($"Unknown platform '{firmwareDto.platform_ledstore_firmware}', allowed values are: {string.Join(", ", LedstorePlatforms.All)}");
         }
-        if (!firmwareDto.firmware.FileName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+        var allowGzip = platform == LedstorePlatforms.Esp8266;
+        var fileName = firmwareDto.firmware.FileName;
+        if (!fileName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
+            && !(allowGzip && fileName.EndsWith(GzipExtension, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ArgumentException("The firmware file must be a .bin file");
+            throw new ArgumentException("The firmware file must be a .bin file (or .bin.gz for esp8266)");
         }
         var version = firmwareDto.version_ledstore_firmware;
         if (await _context.LedstoreFirmwares.AnyAsync(f => f.version_ledstore_firmware == version && f.platform_ledstore_firmware == platform))
@@ -78,7 +83,8 @@ public class LedstoreFirmwareService : ILedstoreFirmwareService
             await upload.CopyToAsync(content);
         }
         var bytes = content.ToArray();
-        if (bytes.Length == 0 || bytes[0] != EspImageMagic)
+        var isGzip = allowGzip && bytes is [0x1F, 0x8B, ..];
+        if (!isGzip && (bytes.Length == 0 || bytes[0] != EspImageMagic))
         {
             throw new ArgumentException("The file is not a valid ESP firmware image");
         }
@@ -92,7 +98,8 @@ public class LedstoreFirmwareService : ILedstoreFirmwareService
         await _fileService.CreateDirectory(FirmwarePath);
         content.Position = 0;
         // Random file name: the file is delivered through the API only (never guessable from the version).
-        var savedFile = await _fileService.SaveFile(FirmwarePath, $"ledstore-{platform}-{Guid.NewGuid():N}.bin",
+        var extension = isGzip ? GzipExtension : ".bin";
+        var savedFile = await _fileService.SaveFile(FirmwarePath, $"ledstore-{platform}-{Guid.NewGuid():N}{extension}",
             "application/octet-stream", content);
 
         var firmware = new LedstoreFirmwares
@@ -184,6 +191,8 @@ public class LedstoreFirmwareService : ILedstoreFirmwareService
         {
             throw new KeyNotFoundException(result.error_message ?? NotFoundMessage);
         }
-        return (result, $"ledstore-{firmware.platform_ledstore_firmware}-{firmware.version_ledstore_firmware}.bin");
+        // SaveFile only keeps the last extension of a gzipped image in the stored path.
+        var extension = firmware.url_ledstore_firmware.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? GzipExtension : ".bin";
+        return (result, $"ledstore-{firmware.platform_ledstore_firmware}-{firmware.version_ledstore_firmware}{extension}");
     }
 }

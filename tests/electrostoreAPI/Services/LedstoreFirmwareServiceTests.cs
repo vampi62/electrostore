@@ -126,6 +126,30 @@ namespace ElectrostoreAPI.Tests.Services
         }
 
         [Fact]
+        public async Task CreateFirmware_ShouldAcceptGzipImage_ForEsp8266()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            var service = CreateService(context);
+            var image = BuildImage(magic: 0x1F);
+            image[1] = 0x8B;
+
+            await service.CreateFirmware(BuildCreateDto(image, platform: "esp8266", fileName: "firmware.bin.gz"));
+
+            Assert.Equal(1, await context.LedstoreFirmwares.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateFirmware_ShouldThrowArgumentException_WhenGzipImageForEsp32()
+        {
+            using var context = new ApplicationDbContext(_dbContextOptions);
+            var service = CreateService(context);
+            var image = BuildImage(magic: 0x1F);
+            image[1] = 0x8B;
+
+            await Assert.ThrowsAsync<ArgumentException>(() => service.CreateFirmware(BuildCreateDto(image, fileName: "firmware.bin.gz")));
+        }
+
+        [Fact]
         public async Task CreateFirmware_ShouldThrowArgumentException_WhenNotABinFile()
         {
             using var context = new ApplicationDbContext(_dbContextOptions);
