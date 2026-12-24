@@ -1,6 +1,7 @@
 using ElectrostoreAPI.Dto;
 using ElectrostoreAPI.Extensions;
 using ElectrostoreAPI.Services.StoreService;
+using ElectrostoreAPI.Services.StoreUpdateService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -12,10 +13,14 @@ namespace ElectrostoreAPI.Controllers
     public class StoresController : ControllerBase
     {
         private readonly IStoreService _storeService;
+        private readonly IStoreUpdateService _storeUpdateService;
+        private readonly IConfiguration _configuration;
 
-        public StoresController(IStoreService storeService)
+        public StoresController(IStoreService storeService, IStoreUpdateService storeUpdateService, IConfiguration configuration)
         {
             _storeService = storeService;
+            _storeUpdateService = storeUpdateService;
+            _configuration = configuration;
         }
 
         [HttpGet]
@@ -78,6 +83,18 @@ namespace ElectrostoreAPI.Controllers
         {
             var storeToUpdate = await _storeService.UpdateStoreComplete(id_store, store);
             return Ok(storeToUpdate);
+        }
+        [HttpPost("{id_store}/update")]
+        [Authorize(Policy = "AccessToken")]
+        public async Task<ActionResult<ReadStoreUpdateDto>> UpdateStoreFirmware([FromRoute] int id_store, [FromBody] RequestStoreUpdateDto updateDto)
+        {
+            var baseUrl = _configuration.GetValue<string>("Ledstore:PublicApiUrl");
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                baseUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
+            }
+            var update = await _storeUpdateService.RequestStoreUpdate(id_store, updateDto, baseUrl);
+            return Accepted(update);
         }
     }
 }

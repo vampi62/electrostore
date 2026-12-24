@@ -98,9 +98,11 @@ When disabled, configure external MQTT broker:
 > ```
 > user <service-user>
 > topic write electrostore/+/leds
+> topic write electrostore/+/update
 > topic read electrostore/+/status
 >
 > pattern read electrostore/%u/leds
+> pattern read electrostore/%u/update
 > pattern write electrostore/%u/status
 > ```
 > The username of a store account is its **MQTT name** (`mqtt_name_store`), which may only contain letters, digits, `.`, `_` and `-`.

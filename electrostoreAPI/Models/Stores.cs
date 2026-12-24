@@ -38,6 +38,20 @@ public class Stores : BaseEntity
 
     public DateTime? mqtt_last_seen_store { get; set; }
 
+    [MaxLength(FieldLengths.MaxFirmwareVersionLength)]
+    public string? ledstore_version_store { get; set; }
+
+    [MaxLength(FieldLengths.MaxFirmwarePlatformLength)]
+    public string? ledstore_platform_store { get; set; }
+
+    [MaxLength(FieldLengths.MaxFirmwareVersionLength)]
+    public string? ota_version_store { get; set; }
+
+    [MaxLength(64)]
+    public string? ota_code_hash_store { get; set; }
+
+    public DateTime? ota_expires_at_store { get; set; }
+
     public int? id_zone { get; set; }
     [ForeignKey("id_zone")]
     public Zones? Zone { get; set; }

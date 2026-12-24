@@ -19,6 +19,7 @@ type UpdateStoreDto = components["schemas"]["UpdateStoreDto"];
 type CreateStoreCompleteDto = components["schemas"]["CreateStoreCompleteDto"];
 type UpdateStoreCompleteDto = components["schemas"]["UpdateStoreCompleteDto"];
 type ReadStoreCompleteDto = components["schemas"]["ReadStoreCompleteDto"];
+type ReadStoreUpdateDto = components["schemas"]["ReadStoreUpdateDto"];
 type CreateBoxByStoreDto = components["schemas"]["CreateBoxByStoreDto"];
 type UpdateBulkBoxByStoreDto = components["schemas"]["UpdateBulkBoxByStoreDto"];
 type CreateLedByStoreDto = components["schemas"]["CreateLedByStoreDto"];
@@ -116,6 +117,19 @@ export const useStoresStore = defineStore("stores", {
 				body: params,
 			});
 			this.stores[id] = res.store;
+		},
+		// Commands the ledstore to install a firmware version (the api publishes the update command on MQTT)
+		async updateStoreFirmware(id: string, version: string) {
+			const res = await fetchWrapper.post<ReadStoreUpdateDto>({
+				url: `${baseUrl}/store/${id}/update`,
+				useToken: "access",
+				body: { version },
+			});
+			if (this.stores[id]) {
+				this.stores[id].ota_version_store = res.version;
+				this.stores[id].ota_expires_at_store = res.expires_at;
+			}
+			return res;
 		},
 		loadToEdition(id: string, preset: string | null = null) {
 			clearNestedEdition(id);

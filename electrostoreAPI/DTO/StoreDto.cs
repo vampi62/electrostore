@@ -16,6 +16,10 @@ public record ReadStoreDto
     public string? mqtt_password_store { get; init; }
     public DateTime? mqtt_last_seen_store { get; init; }
     public bool is_mqtt_connected_store { get; init; }
+    public string? ledstore_version_store { get; init; }
+    public string? ledstore_platform_store { get; init; }
+    public string? ota_version_store { get; init; }
+    public DateTime? ota_expires_at_store { get; init; }
     public int? id_zone { get; init; }
     public int? xmin_store { get; init; }
     public int? ymin_store { get; init; }
@@ -134,4 +138,24 @@ public record UpdateStoreCompleteDto
 public record UpdateStoreMqttStatusDto
 {
     public required bool is_mqtt_connected_store { get; init; }
+
+    public string? ledstore_version_store { get; init; }
+
+    public string? ledstore_platform_store { get; init; }
+}
+
+public record RequestStoreUpdateDto
+{
+    [Required(ErrorMessage = "{0} is required.")]
+    [MaxLength(FieldLengths.MaxFirmwareVersionLength, ErrorMessage = "{0} cannot exceed {1} characters.")]
+    [RegularExpression(LedstorePlatforms.VersionPattern, ErrorMessage = LedstorePlatforms.VersionErrorMessage)]
+    public required string version { get; init; }
+}
+
+public record ReadStoreUpdateDto
+{
+    public int id_store { get; init; }
+    public required string version { get; init; }
+    public required string platform { get; init; }
+    public DateTime expires_at { get; init; }
 }

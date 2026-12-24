@@ -296,45 +296,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["ResetPasswordRequest"];
-                    "text/json": components["schemas"]["ResetPasswordRequest"];
-                    "application/*+json": components["schemas"]["ResetPasswordRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/verify-email": {
         parameters: {
             query?: never;
@@ -356,6 +317,45 @@ export interface paths {
                     "application/json": components["schemas"]["VerifyEmailRequest"];
                     "text/json": components["schemas"]["VerifyEmailRequest"];
                     "application/*+json": components["schemas"]["VerifyEmailRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordRequest"];
+                    "text/json": components["schemas"]["ResetPasswordRequest"];
+                    "application/*+json": components["schemas"]["ResetPasswordRequest"];
                 };
             };
             responses: {
@@ -4333,6 +4333,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ledstore/firmware": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                    /** @description (Optional) RSQL string to filter results. Example: 'platform_ledstore_firmware==esp32'. */
+                    filter?: string;
+                    /** @description (Optional) Sort string to order results. Example: 'version_ledstore_firmware,asc' or 'created_at,desc'. */
+                    sort?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReadLedstoreFirmwareDtoPaginatedResponseDto"];
+                        "application/json": components["schemas"]["ReadLedstoreFirmwareDtoPaginatedResponseDto"];
+                        "text/json": components["schemas"]["ReadLedstoreFirmwareDtoPaginatedResponseDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        version_ledstore_firmware: string;
+                        platform_ledstore_firmware: string;
+                        sha256_ledstore_firmware?: string;
+                        /** Format: binary */
+                        firmware: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReadLedstoreFirmwareDto"];
+                        "application/json": components["schemas"]["ReadLedstoreFirmwareDto"];
+                        "text/json": components["schemas"]["ReadLedstoreFirmwareDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledstore/firmware/{id_ledstore_firmware}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id_ledstore_firmware: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReadLedstoreFirmwareDto"];
+                        "application/json": components["schemas"]["ReadLedstoreFirmwareDto"];
+                        "text/json": components["schemas"]["ReadLedstoreFirmwareDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id_ledstore_firmware: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledstore/firmware/{id_ledstore_firmware}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id_ledstore_firmware: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledstore/firmware/{id_ledstore_firmware}/ota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Id of the store that is updating. */
+                    store?: number;
+                    /** @description One-time download code received in the MQTT update command. */
+                    code?: string;
+                };
+                header?: never;
+                path: {
+                    id_ledstore_firmware: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project": {
         parameters: {
             query?: never;
@@ -6114,48 +6322,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/store/{id_store}/box/{id_box}/show": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: {
-                    red?: number;
-                    green?: number;
-                    blue?: number;
-                    timeshow?: number;
-                    animation?: number;
-                };
-                header?: never;
-                path: {
-                    id_store: number;
-                    id_box: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/store/{id_store}/box/{id_box}/equipement": {
         parameters: {
             query?: never;
@@ -7005,6 +7171,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/store/{id_store}/box/{id_box}/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    red?: number;
+                    green?: number;
+                    blue?: number;
+                    timeshow?: number;
+                    animation?: number;
+                };
+                header?: never;
+                path: {
+                    id_store: number;
+                    id_box: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/store": {
         parameters: {
             query?: never;
@@ -7250,6 +7458,51 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/store/{id_store}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id_store: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RequestStoreUpdateDto"];
+                    "text/json": components["schemas"]["RequestStoreUpdateDto"];
+                    "application/*+json": components["schemas"]["RequestStoreUpdateDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReadStoreUpdateDto"];
+                        "application/json": components["schemas"]["ReadStoreUpdateDto"];
+                        "text/json": components["schemas"]["ReadStoreUpdateDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -9938,6 +10191,7 @@ export interface components {
             field: string | null;
             search_type: string | null;
             value: string | null;
+            children?: components["schemas"]["FilterDto"][] | null;
         };
         ForgotPasswordRequest: {
             email: string;
@@ -10885,6 +11139,11 @@ export interface components {
             /** Format: date-time */
             mqtt_last_seen_store?: string | null;
             is_mqtt_connected_store?: boolean;
+            ledstore_version_store?: string | null;
+            ledstore_platform_store?: string | null;
+            ota_version_store?: string | null;
+            /** Format: date-time */
+            ota_expires_at_store?: string | null;
             /** Format: int32 */
             id_zone?: number | null;
             /** Format: int32 */
@@ -11130,6 +11389,25 @@ export interface components {
             valide: components["schemas"]["ReadLedDto"][] | null;
             error: components["schemas"]["ErrorDetail"][] | null;
         };
+        ReadLedstoreFirmwareDto: {
+            /** Format: int32 */
+            id_ledstore_firmware?: number;
+            version_ledstore_firmware: string | null;
+            platform_ledstore_firmware: string | null;
+            sha256_ledstore_firmware: string | null;
+            /** Format: int64 */
+            size_ledstore_firmware?: number;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ReadLedstoreFirmwareDtoPaginatedResponseDto: {
+            data: components["schemas"]["ReadLedstoreFirmwareDto"][] | null;
+            pagination: components["schemas"]["PaginationDto"];
+            filters: components["schemas"]["FilterDto"][] | null;
+            sort: components["schemas"]["SorterDto"][] | null;
+        };
         ReadProjectCommentDto: {
             /** Format: int32 */
             id_project_comment?: number;
@@ -11267,6 +11545,11 @@ export interface components {
             /** Format: date-time */
             mqtt_last_seen_store?: string | null;
             is_mqtt_connected_store?: boolean;
+            ledstore_version_store?: string | null;
+            ledstore_platform_store?: string | null;
+            ota_version_store?: string | null;
+            /** Format: date-time */
+            ota_expires_at_store?: string | null;
             /** Format: int32 */
             id_zone?: number | null;
             /** Format: int32 */
@@ -11295,6 +11578,14 @@ export interface components {
         ReadStoreTagDtoReadBulkDto: {
             valide: components["schemas"]["ReadStoreTagDto"][] | null;
             error: components["schemas"]["ErrorDetail"][] | null;
+        };
+        ReadStoreUpdateDto: {
+            /** Format: int32 */
+            id_store?: number;
+            version: string | null;
+            platform: string | null;
+            /** Format: date-time */
+            expires_at?: string;
         };
         ReadTagDto: {
             /** Format: int32 */
@@ -11362,6 +11653,9 @@ export interface components {
             created_at?: string;
             /** Format: date-time */
             updated_at?: string;
+        };
+        RequestStoreUpdateDto: {
+            version: string;
         };
         ResendVerificationRequest: {
             email: string;
@@ -11510,6 +11804,10 @@ export interface components {
             action_cronjob?: components["schemas"]["CronJobAction"];
             params_cronjob?: string | null;
             is_enabled?: boolean | null;
+            /** Format: date-time */
+            last_run_at?: string | null;
+            /** Format: date-time */
+            next_run_at?: string | null;
         };
         UpdateEquipementCommentDto: {
             content_equipement_comment?: string | null;

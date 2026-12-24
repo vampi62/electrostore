@@ -15,11 +15,15 @@
 #define MQTT_CONFIG_FILE "/mqtt_config.json"
 #define MQTT_CA_FILE     "/mqtt_ca.pem"      // optional custom CA certificate (PEM) for MQTT over TLS
 
-// OTA configuration
-#define OTA_HOSTNAME        "ESP32_StoreLed"
-#define OTA_DEFAULT_PASSWORD "electostore"
-#define OTA_PORT            8100
-#define OTA_WINDOW_MS       300000  // OTA window: 5 minutes after startup
+// Firmware update: the modular code lives in src/update/ (README.md there, every option and its default in
+// UpdateConfig.h). A method is only compiled when its files are present: to drop one, delete its files or set
+// -DUPDATE_ENABLE_ARDUINO_OTA=0 / UPDATE_ENABLE_HTTP_PULL=0 / UPDATE_ENABLE_WEB_UPLOAD=0 (e.g. in platformio.ini).
+// Settings of this project:
+#define UPDATE_OTA_HOSTNAME  "ESP32_StoreLed"   // ArduinoOTA (PlatformIO upload_protocol = espota)
+#define UPDATE_OTA_PASSWORD  "electostore"      // replaced by the web interface password once one is set
+#define UPDATE_OTA_PORT      8100
+#define UPDATE_OTA_WINDOW_MS 300000             // the OTA window opened from the web interface stays open 5 minutes
+#define UPDATE_MQTT_SUBTOPIC "update"           // electrostore/<topic>/update: command of the http-pull method
 
 // MQTT configuration
 #define MQTT_RECONNECT_INTERVAL 5000          // ms between reconnection attempts
@@ -36,8 +40,14 @@
 #define MQTT_NTP_MAX_LENGTH       100
 #define MQTT_MIN_VALID_EPOCH      1700000000UL    // any time before this means NTP is not synchronised yet
 #if defined(ESP8266)
-#define MQTT_TLS_RX_BUFFER        4096  // BearSSL buffers (RAM is limited on ESP8266)
+// BearSSL buffers (RAM is limited on ESP8266). RX must hold the largest TLS record sent by the broker, usually its
+// certificate chain: about 4.4 KB with the current Let's Encrypt chain.
+#define MQTT_TLS_RX_BUFFER        5120
 #define MQTT_TLS_TX_BUFFER        1024
+// Firmware download over https: a whole file comes in 16 KB TLS records, too big for the free heap. It is asked in
+// small ranges instead, so that the same buffer as MQTT is enough.
+#define UPDATE_PULL_TLS_RX_BUFFER MQTT_TLS_RX_BUFFER
+#define UPDATE_PULL_CHUNK_SIZE    3072
 #endif
 
 // StripLed configuration
@@ -54,6 +64,18 @@
 // Web server configuration
 #define WEB_SERVER_PORT 80
 
-#define VERSION "1.2"
+// Firmware version. The CI workflow injects it at build time (-DFIRMWARE_VERSION="1.3.0", derived from the git tag);
+// a local build without that flag reports "dev".
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "dev"
+#endif
+#define VERSION FIRMWARE_VERSION
+
+// Platform identifier, reported to the server so it only offers a compatible firmware binary.
+#if defined(ESP32)
+#define FIRMWARE_PLATFORM "esp32"
+#elif defined(ESP8266)
+#define FIRMWARE_PLATFORM "esp8266"
+#endif
 
 #endif

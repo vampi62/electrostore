@@ -17,7 +17,7 @@ namespace ElectrostoreAPI.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.11")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -917,6 +917,51 @@ namespace ElectrostoreAPI.Migrations
                     b.ToTable("Leds");
                 });
 
+            modelBuilder.Entity("ElectrostoreAPI.Models.LedstoreFirmwares", b =>
+                {
+                    b.Property<int>("id_ledstore_firmware")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("id_ledstore_firmware"));
+
+                    b.Property<DateTime>("created_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("platform_ledstore_firmware")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("sha256_ledstore_firmware")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long>("size_ledstore_firmware")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("updated_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("url_ledstore_firmware")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("version_ledstore_firmware")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("id_ledstore_firmware");
+
+                    b.HasIndex("version_ledstore_firmware", "platform_ledstore_firmware")
+                        .IsUnique();
+
+                    b.ToTable("LedstoreFirmwares");
+                });
+
             modelBuilder.Entity("ElectrostoreAPI.Models.ProjectTags", b =>
                 {
                     b.Property<int>("id_project_tag")
@@ -1146,6 +1191,14 @@ namespace ElectrostoreAPI.Migrations
                     b.Property<bool>("is_mqtt_connected_store")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("ledstore_platform_store")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("ledstore_version_store")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
                     b.Property<DateTime?>("mqtt_last_seen_store")
                         .HasColumnType("datetime(6)");
 
@@ -1170,6 +1223,17 @@ namespace ElectrostoreAPI.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ota_code_hash_store")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("ota_expires_at_store")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ota_version_store")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
 
                     b.Property<int>("position_mode_store")
                         .HasColumnType("int");

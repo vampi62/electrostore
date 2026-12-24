@@ -39,6 +39,24 @@ public class StoreMqttGrpcServiceTests
     }
 
     [Fact]
+    public async Task UpdateStoreMqttStatus_ShouldForwardVersionAndPlatform()
+    {
+        _storeService
+            .Setup(s => s.UpdateStoreMqttStatusByMqttNameAsync(It.IsAny<string>(), It.IsAny<UpdateStoreMqttStatusDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        var service = CreateService();
+
+        await service.UpdateStoreMqttStatus(
+            new UpdateStoreMqttStatusRequest { MqttNameStore = "store-1", IsMqttConnected = true, LedstoreVersion = "1.3.0", LedstorePlatform = "esp32" },
+            TestServerCallContext.Create());
+
+        _storeService.Verify(s => s.UpdateStoreMqttStatusByMqttNameAsync(
+            "store-1",
+            It.Is<UpdateStoreMqttStatusDto>(d => d.ledstore_version_store == "1.3.0" && d.ledstore_platform_store == "esp32"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task UpdateStoreMqttStatus_ShouldReturnFailure_WhenNoStoreMatches()
     {
         _storeService

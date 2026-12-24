@@ -79,6 +79,7 @@
 	"VAppZones": "Zones",
 	"VAppEquipements": "Équipements",
 	"VAppCronJobs": "Tâches planifiées",
+	"VAppLedstoreFirmwares": "Firmwares ledstore",
 	"VAppHome": "Accueil",
 	"VAppInstall": "Installer",
 	"VAppProfile": "Profil",

@@ -38,11 +38,11 @@ public class MqttClientServiceTests
             () => { });
     }
 
-    private static Task UpdateStoreMqttStatusAsync(MqttClientService service, string mqttNameStore, bool isConnected)
+    private static Task UpdateStoreMqttStatusAsync(MqttClientService service, string mqttNameStore, bool isConnected, string version = "", string platform = "")
     {
         var method = typeof(MqttClientService).GetMethod("UpdateStoreMqttStatusAsync", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("UpdateStoreMqttStatusAsync method not found");
-        return (Task)method.Invoke(service, new object[] { mqttNameStore, isConnected })!;
+        return (Task)method.Invoke(service, new object[] { mqttNameStore, isConnected, version, platform })!;
     }
 
     private static MqttApplicationMessageReceivedEventArgs CreateReceivedEventArgs(string topic, string? payload)
@@ -110,6 +110,67 @@ public class MqttClientServiceTests
 
         // Assert
         Assert.Null(exception);
+    }
+
+    [Fact]
+    public async Task UpdateStoreMqttStatusAsync_ShouldForwardVersionAndPlatform()
+    {
+        // Arrange
+        var service = CreateService();
+        _grpcClient
+            .Setup(c => c.UpdateStoreMqttStatusAsync(It.IsAny<UpdateStoreMqttStatusRequest>(), null, null, default))
+            .Returns(CreateAsyncUnaryCall(new UpdateStoreMqttStatusReply { Success = true, StoreCount = 1 }));
+
+        // Act
+        await UpdateStoreMqttStatusAsync(service, "store-1", true, "1.3.0", "esp32");
+
+        // Assert
+        _grpcClient.Verify(c => c.UpdateStoreMqttStatusAsync(
+            It.Is<UpdateStoreMqttStatusRequest>(r => r.LedstoreVersion == "1.3.0" && r.LedstorePlatform == "esp32"),
+            null, null, default), Times.Once);
+    }
+
+    // ---- ParseStatusPayload ----
+
+    [Theory]
+    [InlineData("online", true, "", "")]
+    [InlineData("offline", false, "", "")]
+    [InlineData(" 1 ", true, "", "")]
+    [InlineData("{\"status\":\"online\",\"version\":\"1.3.0\",\"platform\":\"esp32\"}", true, "1.3.0", "esp32")]
+    [InlineData("{\"status\":\"offline\"}", false, "", "")]
+    [InlineData("{\"status\":\"online\",\"version\":42}", true, "", "")]
+    [InlineData("{not json", false, "", "")]
+    [InlineData("", false, "", "")]
+    public void ParseStatusPayload_ShouldReadPlainAndJsonPayloads(string payload, bool connected, string version, string platform)
+    {
+        var status = MqttClientService.ParseStatusPayload(payload);
+
+        Assert.Equal(connected, status.IsConnected);
+        Assert.Equal(version, status.Version);
+        Assert.Equal(platform, status.Platform);
+    }
+
+    [Fact]
+    public async Task OnMessageReceivedAsync_ShouldForwardVersion_WhenJsonOnlinePayload()
+    {
+        // Arrange
+        var service = CreateService();
+        var tcs = new TaskCompletionSource();
+        _grpcClient
+            .Setup(c => c.UpdateStoreMqttStatusAsync(It.IsAny<UpdateStoreMqttStatusRequest>(), null, null, default))
+            .Callback(() => tcs.TrySetResult())
+            .Returns(CreateAsyncUnaryCall(new UpdateStoreMqttStatusReply { Success = true, StoreCount = 1 }));
+        var args = CreateReceivedEventArgs("electrostore/store-1/status", "{\"status\":\"online\",\"version\":\"1.3.0\",\"platform\":\"esp8266\"}");
+
+        // Act
+        await OnMessageReceivedAsync(service, args);
+        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _grpcClient.Verify(c => c.UpdateStoreMqttStatusAsync(
+            It.Is<UpdateStoreMqttStatusRequest>(r => r.MqttNameStore == "store-1" && r.IsMqttConnected
+                && r.LedstoreVersion == "1.3.0" && r.LedstorePlatform == "esp8266"),
+            null, null, default), Times.Once);
     }
 
     // ---- OnMessageReceivedAsync ----

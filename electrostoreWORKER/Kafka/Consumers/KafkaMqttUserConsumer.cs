@@ -23,7 +23,7 @@ public class KafkaMqttUserConsumer : BackgroundService
     // The username is also used as the "%u" substitution in the Mosquitto ACL (electrostore/%u/leds), so it must not
     // contain MQTT wildcards, topic separators, ":" (passwd file separator) or anything else than this safe set.
     // Same rule as the API (MqttNaming.NamePattern).
-    private static readonly Regex SafeUserRegex = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled);
+    private static readonly Regex SafeUserRegex = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
     public KafkaMqttUserConsumer(
         IConfiguration configuration,

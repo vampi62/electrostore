@@ -15,6 +15,7 @@ export * from "./equipements_maintenances.store";
 export * from "./equipements_comments.store";
 export * from "./equipements_status.store";
 export * from "./items.store";
+export * from "./ledstore_firmwares.store";
 export * from "./items_documents.store";
 export * from "./items_boxs.store";
 export * from "./items_tags.store";

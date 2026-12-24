@@ -68,6 +68,7 @@ const listNav = ref<NavLabel[]>([
 	{ name: "common.VAppZones", path: "/zones", faIcon: "fa-solid fa-map" },
 	{ name: "common.VAppEquipements", path: "/equipements", faIcon: "fa-solid fa-screwdriver-wrench" },
 	{ name: "common.VAppCronJobs", path: "/cronjobs", faIcon: "fa-solid fa-clock" },
+	{ name: "common.VAppLedstoreFirmwares", path: "/ledstore-firmwares", faIcon: "fa-solid fa-microchip" },
 ]);
 
 const containerClasses = computed(() => [

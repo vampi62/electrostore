@@ -9,6 +9,8 @@ import equipements from "./equipements.json";
 import health from "./health.json";
 import item from "./item.json";
 import items from "./items.json";
+import ledstoreFirmware from "./ledstoreFirmware.json";
+import ledstoreFirmwares from "./ledstoreFirmwares.json";
 import project from "./project.json";
 import projects from "./projects.json";
 import projectTag from "./projectTag.json";
@@ -34,6 +36,8 @@ export default {
 	health,
 	item,
 	items,
+	ledstoreFirmware,
+	ledstoreFirmwares,
 	project,
 	projects,
 	projectTag,

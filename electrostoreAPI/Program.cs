@@ -32,6 +32,7 @@ using ElectrostoreAPI.Services.ItemService;
 using ElectrostoreAPI.Services.ItemTagService;
 using ElectrostoreAPI.Services.JwiService;
 using ElectrostoreAPI.Services.LedService;
+using ElectrostoreAPI.Services.LedstoreFirmwareService;
 using ElectrostoreAPI.Services.LlmChatService;
 using ElectrostoreAPI.Services.ProjectCommentService;
 using ElectrostoreAPI.Services.ProjectDocumentService;
@@ -43,6 +44,7 @@ using ElectrostoreAPI.Services.ProjectTagService;
 using ElectrostoreAPI.Services.SessionService;
 using ElectrostoreAPI.Services.StoreService;
 using ElectrostoreAPI.Services.StoreTagService;
+using ElectrostoreAPI.Services.StoreUpdateService;
 using ElectrostoreAPI.Services.TagService;
 using ElectrostoreAPI.Services.UserPushSubscriptionService;
 using ElectrostoreAPI.Services.UserService;
@@ -442,6 +444,7 @@ public partial class Program
         builder.Services.AddScoped<IItemService, ItemService>();
         builder.Services.AddScoped<IItemTagService, ItemTagService>();
         builder.Services.AddScoped<ILedService, LedService>();
+        builder.Services.AddScoped<ILedstoreFirmwareService, LedstoreFirmwareService>();
         builder.Services.AddScoped<ILlmChatService, LlmChatService>();
 
         builder.Services.AddScoped<IProjectCommentService, ProjectCommentService>();
@@ -453,6 +456,7 @@ public partial class Program
         builder.Services.AddScoped<IProjectTagService, ProjectTagService>();
         builder.Services.AddScoped<IStoreService, StoreService>();
         builder.Services.AddScoped<IStoreTagService, StoreTagService>();
+        builder.Services.AddScoped<IStoreUpdateService, StoreUpdateService>();
         builder.Services.AddScoped<ISttService, SttService>();
         builder.Services.AddScoped<ITagService, TagService>();
         builder.Services.AddScoped<IUserPushSubscriptionService, UserPushSubscriptionService>();
