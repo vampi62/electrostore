@@ -12,10 +12,7 @@ services:`;
     // API Backend
     if (config.appVersion === 'local') {
         compose += `
-  api:
-    build:
-      context: ./electrostore/electrostoreAPI
-      dockerfile: Dockerfile`;
+  api:${generateLocalImage(config, 'api')}`;
     } else {
         compose += `
   api:
@@ -117,10 +114,7 @@ services:`;
     // Frontend
     if (config.appVersion === 'local') {
         compose += `
-  frontend:
-    build:
-      context: ./electrostore/electrostoreFRONT
-      dockerfile: Dockerfile`;
+  frontend:${generateLocalImage(config, 'frontend')}`;
     } else {
         compose += `
   frontend:
@@ -193,10 +187,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  notif:
-    build:
-      context: ./electrostore/electrostoreNOTIF
-      dockerfile: Dockerfile`;
+  notif:${generateLocalImage(config, 'notif')}`;
         } else {
             compose += `
   notif:
@@ -238,10 +229,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  cron:
-    build:
-      context: ./electrostore/electrostoreCRON
-      dockerfile: Dockerfile`;
+  cron:${generateLocalImage(config, 'cron')}`;
         } else {
             compose += `
   cron:
@@ -283,10 +271,7 @@ services:`;
     if (!isLegacy) {
         if (config.appVersion === 'local') {
             compose += `
-  worker:
-    build:
-      context: ./electrostore/electrostoreWORKER
-      dockerfile: Dockerfile`;
+  worker:${generateLocalImage(config, 'worker')}`;
         } else {
             compose += `
   worker:
@@ -510,6 +495,40 @@ volumes:`;
     if (config.enableS3 && config.useS3) compose += `\n  garage-data:\n  garage-meta:`;
 
     return compose;
+}
+
+// Image of each service in local mode: name prefix/suffix and .env variables
+const LOCAL_SERVICES = {
+    api: { image: 'api', folder: 'electrostoreAPI', env: 'API' },
+    frontend: { image: 'front', folder: 'electrostoreFRONT', env: 'FRONTEND' },
+    notif: { image: 'notif', folder: 'electrostoreNOTIF', env: 'NOTIF' },
+    cron: { image: 'cron', folder: 'electrostoreCRON', env: 'CRON' },
+    worker: { image: 'worker', folder: 'electrostoreWORKER', env: 'WORKER' }
+};
+
+function getLocalImageName(config, service) {
+    return `${config.local.imagePrefix}/${LOCAL_SERVICES[service].image}`;
+}
+
+// Full "name:tag" of every local image
+function getLocalImageReferences(config) {
+    return Object.keys(LOCAL_SERVICES).map(service => `${getLocalImageName(config, service)}:${config.local.imageTag}`);
+}
+
+// "image" (+ "build" when built from source) lines of a service in local mode.
+// pull_policy: never: these names only exist on this host, they must not be fetched from a registry.
+function generateLocalImage(config, service) {
+    const { folder, env } = LOCAL_SERVICES[service];
+    let lines = `
+    image: \${${env}_IMAGE:-${getLocalImageName(config, service)}}:\${${env}_VERSION:-${config.local.imageTag}}
+    pull_policy: never`;
+    if (config.local.build) {
+        lines += `
+    build:
+      context: ./electrostore/${folder}
+      dockerfile: Dockerfile`;
+    }
+    return lines;
 }
 
 // Generate appsettings.json for API service
@@ -956,12 +975,14 @@ function generateEnvFile(config) {
     env += `ENVIRONMENT=${config.appVersion == 'latest' ? 'Development' : 'Production'}\n\n`;
     
     env += `# Docker image versions\n`;
-    env += `API_VERSION=${config.appVersion}\n`;
-    env += `FRONTEND_VERSION=${config.appVersion}\n`;
-    
-    env += `NOTIF_VERSION=${config.appVersion}\n`;
-    env += `CRON_VERSION=${config.appVersion}\n`;
-    env += `WORKER_VERSION=${config.appVersion}\n`;
+    const imageTag = config.local ? config.local.imageTag : config.appVersion;
+    Object.keys(LOCAL_SERVICES).forEach(service => {
+        const prefix = LOCAL_SERVICES[service].env;
+        if (config.local) {
+            env += `${prefix}_IMAGE=${getLocalImageName(config, service)}\n`;
+        }
+        env += `${prefix}_VERSION=${imageTag}\n`;
+    });
     env += `KAFKA_VERSION=4.2.1\n`;
     
     if (config.useMariaDB) {
@@ -1027,17 +1048,36 @@ echo "====================================="
 echo ""
 
 `;
-    if (config.appVersion === 'local') {
+    if (config.local && config.local.build) {
+        const quote = value => `'${value.replace(/'/g, `'\\''`)}'`;
         script += `# Clone repository
 echo "Cloning ElectroStore repository..."
 if [ -d "electrostore" ]; then
-    echo "Repository already exists, skipping clone..."
+    echo "Folder 'electrostore' already exists, skipping clone: the images are built from its current content."
+    echo "Delete it to clone the repository and branch selected in the generator."
 else
-    git clone https://github.com/vampi62/electrostore.git
+    git clone --branch ${quote(config.local.branch)} ${quote(config.local.repository)} electrostore
 fi
 echo ""
 
-    `;
+echo "Building the images..."
+docker compose build
+echo ""
+
+`;
+    } else if (config.local) {
+        const images = getLocalImageReferences(config).join(' ');
+        script += `# Check the locally built images
+echo "Checking the local images..."
+for image in ${images}; do
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        echo "Image $image not found: build or tag it first."
+        exit 1
+    fi
+done
+echo ""
+
+`;
     }
 
     if (isMtlsEnabled(config)) {
@@ -1467,13 +1507,31 @@ Write-Host "=====================================" -ForegroundColor Cyan
 Write-Host ""
 
 `;
-    if (config.appVersion === 'local') {
+    if (config.local && config.local.build) {
+        const quote = value => `'${value.replace(/'/g, "''")}'`;
         script += `# Clone repository
 Write-Host "Cloning ElectroStore repository..." -ForegroundColor Yellow
 if (Test-Path "electrostore") {
-    Write-Host "Repository already exists, skipping clone..." -ForegroundColor Yellow
+    Write-Host "Folder 'electrostore' already exists, skipping clone: the images are built from its current content." -ForegroundColor Yellow
+    Write-Host "Delete it to clone the repository and branch selected in the generator." -ForegroundColor Yellow
 } else {
-    git clone https://github.com/vampi62/electrostore.git
+    git clone --branch ${quote(config.local.branch)} ${quote(config.local.repository)} electrostore
+    if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
+}
+Write-Host ""
+
+Write-Host "Building the images..." -ForegroundColor Yellow
+docker compose build
+if ($LASTEXITCODE -ne 0) { throw "Image build failed" }
+Write-Host ""
+
+`;
+    } else if (config.local) {
+        const images = getLocalImageReferences(config).map(image => `"${image}"`).join(', ');
+        script += `# Check the locally built images
+Write-Host "Checking the local images..." -ForegroundColor Yellow
+foreach ($image in @(${images})) {
+    if (-not (docker images -q $image)) { throw "Image $image not found: build or tag it first." }
 }
 Write-Host ""
 
@@ -1624,9 +1682,12 @@ Write-Host "Kafka is ready."
 
 # Configure Kafka topics
 Write-Host "Configuring Kafka topics..."
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || Write-Host "Topic 'notification-requests' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || Write-Host "Topic 'cronjob-events' already exists"
-docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3 || echo "Topic 'mqtt-user-events' already exists"
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic notification-requests --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'notification-requests' already exists" }
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic cronjob-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'cronjob-events' already exists" }
+docker exec electrostore-kafka /opt/kafka/bin/kafka-topics.sh --create --topic mqtt-user-events --bootstrap-server ${kafkaBootstrap} --replication-factor 1 --partitions 3
+if ($LASTEXITCODE -ne 0) { Write-Host "Topic 'mqtt-user-events' already exists" }
 `;
     }
 

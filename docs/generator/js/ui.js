@@ -83,6 +83,7 @@ function toggleSection(section) {
         case 'traefik':
             document.getElementById('section-traefik').style.display = isChecked ? 'block' : 'none';
             document.getElementById('section-ports').style.display = isChecked ? 'none' : 'block';
+            toggleMqttTraefik();
             break;
         case 'mariadb':
             document.getElementById('section-mariadb-integrated').style.display = isChecked ? 'block' : 'none';
@@ -177,6 +178,20 @@ function toggleMtls() {
 function toggleTraefikTLS() {
     const enabled = document.getElementById('traefikTlsEnable').checked;
     document.getElementById('section-traefik-tls').style.display = enabled ? 'block' : 'none';
+    toggleMqttTraefik();
+}
+
+// MQTT domain / entrypoint are only used when Traefik terminates TLS
+function toggleMqttTraefik() {
+    const enabled = document.getElementById('useTraefik').checked && document.getElementById('traefikTlsEnable').checked;
+    document.getElementById('section-mqtt-traefik').style.display = enabled ? 'block' : 'none';
+    document.getElementById('mqtt-plain-hint').style.display = enabled ? 'none' : 'block';
+}
+
+// Git settings are only used when the images are built from source
+function toggleLocalMode() {
+    const build = document.getElementById('localMode').value === 'build';
+    document.getElementById('section-local-git').style.display = build ? 'block' : 'none';
 }
 
 // Generate random password in field
@@ -323,6 +338,9 @@ function resetForm() {
 function handleVersionChange() {
     const version = document.getElementById('appVersion').value;
     const isLegacy = isLegacyVersion(version);
+
+    document.getElementById('section-local').style.display = version === 'local' ? 'block' : 'none';
+    toggleLocalMode();
     
     // Hide/show sections based on version
     const parcelSection = document.querySelector('section.form-section:has(#enableTrack17)');
@@ -379,6 +397,8 @@ function handleVersionChange() {
 // Initialize form
 function initializeForm() {
     // Initialize visible sections
+    toggleSection('traefik');
+    toggleTraefikTLS();
     toggleSection('mariadb');
     toggleSection('mqtt');
     initMimeTypes();

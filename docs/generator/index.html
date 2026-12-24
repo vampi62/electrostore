@@ -65,6 +65,41 @@
                         </select>
                         <small class="help-text">Select version for all services (API, Frontend, Cron, Worker, Notif)</small>
                     </div>
+
+                    <div class="conditional-section" id="section-local" style="display: none;">
+                        <div class="form-group">
+                            <label for="localMode">Local images</label>
+                            <select id="localMode" name="localMode" onchange="toggleLocalMode()">
+                                <option value="build">Build from source (setup script clones and builds)</option>
+                                <option value="prebuilt">Already built on this Docker host (no clone, no build)</option>
+                            </select>
+                        </div>
+
+                        <div class="conditional-section" id="section-local-git">
+                            <div class="form-group">
+                                <label for="gitRepository">Git repository</label>
+                                <input type="text" id="gitRepository" name="gitRepository" placeholder="https://github.com/vampi62/electrostore.git" value="https://github.com/vampi62/electrostore.git">
+                                <small class="help-text">Repository cloned by the setup script. Replace it with the URL of your fork if needed.</small>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="gitBranch">Branch or tag</label>
+                                <input type="text" id="gitBranch" name="gitBranch" placeholder="main" value="main">
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="localImagePrefix">Image name prefix</label>
+                                <input type="text" id="localImagePrefix" name="localImagePrefix" placeholder="electrostore" value="electrostore">
+                            </div>
+                            <div class="form-group">
+                                <label for="localImageTag">Image tag</label>
+                                <input type="text" id="localImageTag" name="localImageTag" placeholder="local" value="local">
+                            </div>
+                        </div>
+                        <small class="help-text">Images used by docker-compose.yml: <code>&lt;prefix&gt;/api:&lt;tag&gt;</code>, <code>/front</code>, <code>/notif</code>, <code>/cron</code> and <code>/worker</code>. With "Build from source", the images are built under these names. Each name can also be changed afterwards in <code>.env</code>.</small>
+                    </div>
                 </section>
 
                 <!-- Traefik Configuration -->
@@ -228,16 +263,20 @@
                             <button type="button" class="btn-secondary" onclick="generatePassword('mqttPassword')">Generate</button>
                         </div>
 
+                        <p class="help-text" id="mqtt-plain-hint">Mosquitto is published in plain text on port 1883 (local network only). To expose it with TLS through Traefik, enable both <strong>Use Traefik</strong> and <strong>Enable TLS/HTTPS</strong> in the Reverse Proxy section: the MQTT domain and entrypoint settings will then appear here.</p>
+
+                        <div class="conditional-section" id="section-mqtt-traefik" style="display: none;">
                         <div class="form-group">
-                            <label for="mqttPublicHost">Public MQTT domain (Traefik + TLS only)</label>
+                            <label for="mqttPublicHost">Public MQTT domain</label>
                             <input type="text" id="mqttPublicHost" name="mqttPublicHost" placeholder="mqtt.example.com">
-                            <small class="help-text">Used when Traefik with TLS is enabled: Traefik terminates TLS for MQTT (certificate obtained automatically by the cert resolver), so the ESP only needs this domain and the TCP entrypoint port, no certificate to upload. Leave empty to use <code>mqtt.&lt;frontend domain&gt;</code>.</small>
+                            <small class="help-text">Traefik terminates TLS for MQTT (certificate obtained automatically by the cert resolver), so the ESP only needs this domain and the TCP entrypoint port, no certificate to upload. Leave empty to use <code>mqtt.&lt;frontend domain&gt;</code>.</small>
                         </div>
 
                         <div class="form-group">
-                            <label for="mqttTraefikEntrypoint">Traefik TCP entrypoint for MQTT (Traefik + TLS only)</label>
+                            <label for="mqttTraefikEntrypoint">Traefik TCP entrypoint for MQTT</label>
                             <input type="text" id="mqttTraefikEntrypoint" name="mqttTraefikEntrypoint" placeholder="mqtts" value="mqtts">
-                            <small class="help-text">A TCP entrypoint (e.g. <code>--entrypoints.mqtts.address=:8883</code>) must exist in Traefik static configuration. Without Traefik/TLS, Mosquitto stays reachable in plain text on port 1883 (local network only).</small>
+                            <small class="help-text">A TCP entrypoint (e.g. <code>--entrypoints.mqtts.address=:8883</code>) must exist in Traefik static configuration.</small>
+                        </div>
                         </div>
                     </div>
 

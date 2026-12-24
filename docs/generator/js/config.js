@@ -21,6 +21,18 @@ function collectConfig(formData) {
         oauthProviders: []
     };
     
+    // Local images (built from source, or already built on the Docker host)
+    if (config.appVersion === 'local') {
+        const value = (name, fallback) => (formData.get(name) || '').trim() || fallback;
+        config.local = {
+            build: formData.get('localMode') !== 'prebuilt',
+            repository: value('gitRepository', 'https://github.com/vampi62/electrostore.git'),
+            branch: value('gitBranch', 'main'),
+            imagePrefix: value('localImagePrefix', 'electrostore').toLowerCase().replace(/\/+$/, ''),
+            imageTag: value('localImageTag', 'local')
+        };
+    }
+
     // Traefik configuration
     if (config.useTraefik) {
         config.traefik = {
