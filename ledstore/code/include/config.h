@@ -44,8 +44,10 @@
 // certificate chain: about 4.4 KB with the current Let's Encrypt chain.
 #define MQTT_TLS_RX_BUFFER        5120
 #define MQTT_TLS_TX_BUFFER        1024
-// Firmware download over https: the server ends up sending full size TLS records (16 KB).
-#define UPDATE_PULL_TLS_RX_BUFFER 16384
+// Firmware download over https: a whole file comes in 16 KB TLS records, too big for the free heap. It is asked in
+// small ranges instead, so that the same buffer as MQTT is enough.
+#define UPDATE_PULL_TLS_RX_BUFFER MQTT_TLS_RX_BUFFER
+#define UPDATE_PULL_CHUNK_SIZE    3072
 #endif
 
 // StripLed configuration

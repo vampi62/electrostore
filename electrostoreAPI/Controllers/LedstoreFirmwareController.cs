@@ -55,7 +55,8 @@ namespace ElectrostoreAPI.Controllers
             var (file, downloadName) = await _firmwareService.DownloadFirmwareForUpdate(id_ledstore_firmware, store, code);
             // The code is in the URL: make sure no proxy or browser keeps a copy.
             Response.Headers.CacheControl = "no-store";
-            return File(file.file_stream!, file.mime_type, downloadName);
+            // Ranges: an ESP8266 downloads in small pieces to fit its TLS buffer in RAM.
+            return File(file.file_stream!, file.mime_type, downloadName, enableRangeProcessing: true);
         }
 
         [HttpPost]

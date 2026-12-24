@@ -80,6 +80,9 @@
 #ifndef UPDATE_PULL_TLS_TX_BUFFER
 #define UPDATE_PULL_TLS_TX_BUFFER 1024
 #endif
+#ifndef UPDATE_PULL_CHUNK_SIZE
+#define UPDATE_PULL_CHUNK_SIZE    0      // https: bytes asked per Range request, 0 = whole file in one request
+#endif
 
 // ─── WEB_UPLOAD ──────────────────────────────────────────────────────────────────────────────────────────────────────
 #ifndef UPDATE_WEB_UPLOAD_PATH

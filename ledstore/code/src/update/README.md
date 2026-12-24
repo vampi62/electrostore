@@ -62,6 +62,9 @@ What each method needs from the project:
   `updatePull.schedule(jsonCommand)` with `{"version","sha256","size","url"}`. For an `https://` URL it must also give
   `setCaProvider()` (PEM of the CA of the server) and, if SNTP is not already running, `setClockWait()`. `http://` needs
   nothing. `setBeforeDownload()` runs just before the download to free RAM (e.g. close an MQTT TLS session).
+  On an ESP8266, a whole file over `https://` needs a 16 KB `UPDATE_PULL_TLS_RX_BUFFER`. When the RAM does not allow
+  it, set `UPDATE_PULL_CHUNK_SIZE` (e.g. 3072) with a smaller buffer: the file is then asked in `Range` requests on one
+  connection, which the server must support.
 - **WEB_UPLOAD**: `updateUpload.attach(server, isAuthorized)` on the `AsyncWebServer`, **before** `server.begin()`.
   `isAuthorized` must answer without sending a response (`request->authenticate()`). The page with the upload form
   belongs to the project: any `<form>` / `XMLHttpRequest` posting a `multipart/form-data` with a `.bin` file works.

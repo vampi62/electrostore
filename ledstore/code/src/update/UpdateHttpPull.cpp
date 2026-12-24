@@ -181,7 +181,8 @@ bool UpdateHttpPull::download() {
 #endif
     if (https) {
         const char* ca = _caProvider ? _caProvider() : nullptr;
-        if (!ca || !*ca) {
+        // the PEM may be in flash (PROGMEM), where the ESP8266 cannot read a single byte directly
+        if (!ca || !pgm_read_byte(ca)) {
             return fail("https url but no CA certificate to validate it");
         }
         // Certificate validity dates cannot be checked without a clock.
@@ -210,69 +211,93 @@ bool UpdateHttpPull::download() {
         return fail("cannot open the download url");
     }
 
-    int code = http.GET();
-    if (code != HTTP_CODE_OK) {
-        http.end();
-        return fail("download refused, HTTP status " + String(code));
-    }
-
-    int contentLength = http.getSize();
-    if (contentLength > 0 && (uint32_t)contentLength != _size) {
-        http.end();
-        return fail("size mismatch: command announces " + String(_size) + ", server sends " + String(contentLength));
-    }
-
-    if (!core.beginFlash(_size)) {
-        http.end();
-        return fail("not enough space for the update (" + core.flashError() + ")");
-    }
+    // Over https the file can be asked in small ranges on the same connection: no TLS record is then bigger than a
+    // small RX buffer. 0 = in one request.
+    const uint32_t chunkSize = https ? UPDATE_PULL_CHUNK_SIZE : 0;
+    const bool ranged = chunkSize > 0 && chunkSize < _size;
 
     Sha256 hash;
-    WiFiClient* stream = http.getStreamPtr();
     uint8_t buffer[1024];
     uint32_t written = 0;
     uint8_t lastByte = 0;
-    unsigned long lastData = millis();
+    bool flashing = false;
+
+    // Once flashing has started, a failure must also drop the partial image.
+    auto abortDownload = [&](const String& reason) {
+        if (flashing) core.abortFlash();
+        http.end();
+        return fail(reason);
+    };
 
     while (written < _size) {
-        size_t available = stream->available();
-        if (available > 0) {
-            size_t toRead = min(min(available, sizeof(buffer)), (size_t)(_size - written));
-            int n = stream->readBytes(buffer, toRead);
-            if (n <= 0) continue;
-            hash.update(buffer, n);
-            size_t toWrite = n;
-            if (written + n == _size) {
-                // Last chunk: keep its final byte back. Until it is written the image is incomplete, which is what
-                // makes abortFlash() safe on the ESP8266 (its Updater would commit a complete image).
-                lastByte = buffer[n - 1];
-                toWrite = n - 1;
-            }
-            if (toWrite > 0 && !core.writeFlash(buffer, toWrite)) {
-                core.abortFlash();
-                http.end();
-                return fail("flash write error");
-            }
-            written += n;
-            core.setProgress((uint8_t)((uint64_t)written * 100 / _size));
-            lastData = millis();
-        } else {
-            if (!stream->connected()) break;
-            if (millis() - lastData > UPDATE_PULL_TIMEOUT_MS) {
-                core.abortFlash();
-                http.end();
-                return fail("download timeout");
-            }
-            delay(1);
+        const uint32_t expected = ranged ? min(chunkSize, _size - written) : _size;
+        if (ranged) {
+            // request headers are cleared by each response
+            http.addHeader("Range", "bytes=" + String(written) + "-" + String(written + expected - 1));
         }
-        yield();
+
+        int code = http.GET();
+        if (ranged && code == HTTP_CODE_OK) {
+            return abortDownload("the server ignored the Range header (HTTP 200)");
+        }
+        if (code != (ranged ? HTTP_CODE_PARTIAL_CONTENT : HTTP_CODE_OK)) {
+            return abortDownload("download refused, HTTP status " + String(code));
+        }
+
+        // A range must announce its exact length, so that nothing is left to read before the next request.
+        int contentLength = http.getSize();
+        if ((ranged || contentLength > 0) && (uint32_t)contentLength != expected) {
+            return abortDownload("size mismatch: expected " + String(expected) + ", server sends " + String(contentLength));
+        }
+
+        if (!flashing) {
+            if (!core.beginFlash(_size)) {
+                return abortDownload("not enough space for the update (" + core.flashError() + ")");
+            }
+            flashing = true;
+        }
+
+        WiFiClient* stream = http.getStreamPtr();
+        if (!stream) {
+            return abortDownload("connection lost");
+        }
+        const uint32_t end = written + expected;
+        unsigned long lastData = millis();
+
+        while (written < end) {
+            size_t available = stream->available();
+            if (available > 0) {
+                size_t toRead = min(min(available, sizeof(buffer)), (size_t)(end - written));
+                int n = stream->readBytes(buffer, toRead);
+                if (n <= 0) continue;
+                hash.update(buffer, n);
+                size_t toWrite = n;
+                if (written + n == _size) {
+                    // Last chunk: keep its final byte back. Until it is written the image is incomplete, which is what
+                    // makes abortFlash() safe on the ESP8266 (its Updater would commit a complete image).
+                    lastByte = buffer[n - 1];
+                    toWrite = n - 1;
+                }
+                if (toWrite > 0 && !core.writeFlash(buffer, toWrite)) {
+                    return abortDownload("flash write error");
+                }
+                written += n;
+                core.setProgress((uint8_t)((uint64_t)written * 100 / _size));
+                lastData = millis();
+            } else {
+                if (!stream->connected()) break;
+                if (millis() - lastData > UPDATE_PULL_TIMEOUT_MS) {
+                    return abortDownload("download timeout");
+                }
+                delay(1);
+            }
+            yield();
+        }
+        if (written != end) {
+            return abortDownload("incomplete download: " + String(written) + "/" + String(_size) + " bytes");
+        }
     }
     http.end();
-
-    if (written != _size) {
-        core.abortFlash();
-        return fail("incomplete download: " + String(written) + "/" + String(_size) + " bytes");
-    }
 
     // Checked BEFORE the image is completed: it is only committed once it matches the announced hash.
     String computed = hash.hex();
