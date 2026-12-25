@@ -6,7 +6,7 @@ ARG TARGETARCH
 WORKDIR /app
 
 COPY electrostoreWORKER.csproj .
-RUN dotnet restore -a $TARGETARCH --os linux-musl
+RUN dotnet restore -a "$TARGETARCH" --os linux-musl
 
 COPY Extensions/ Extensions/
 COPY Grpc/ Grpc/
@@ -17,7 +17,7 @@ COPY Program.cs ./
 
 # Publish for the runtime platform only, otherwise the native libraries of every OS are shipped.
 # librdkafka/ (Windows DLLs) and the CentOS build are copied by librdkafka.redist but unused on Alpine
-RUN dotnet publish -c Release -a $TARGETARCH --os linux-musl --self-contained false --no-restore \
+RUN dotnet publish -c Release -a "$TARGETARCH" --os linux-musl --self-contained false --no-restore \
         -p:UseAppHost=false -p:SatelliteResourceLanguages=en -o out \
     && rm -rf out/librdkafka out/centos8-librdkafka.so
 

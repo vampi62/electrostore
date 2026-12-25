@@ -108,7 +108,6 @@ public partial class Program
         // gRPC server
         builder.Services.AddGrpc(options =>
         {
-            //options.Interceptors.Add<AuthInterceptor>();
             options.MaxReceiveMessageSize = 100 * 1024 * 1024; // 100 MB
         });
         // Optional: CRON, NOTIF and WORKER must then present a certificate issued by the private CA on the gRPC endpoint
